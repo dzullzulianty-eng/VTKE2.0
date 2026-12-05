@@ -21,11 +21,26 @@ if [[ ! -x "$VCPKG_ROOT/vcpkg" ]]; then
     fi
 fi
 
+# Vita3K includes Boost.Algorithm and Boost.Variant headers directly in
+# addition to the filesystem/system libraries. Installing only the latter
+# does not guarantee those header-only modules are present in the triplet.
 "$VCPKG_ROOT/vcpkg" install \
+    boost-algorithm \
     boost-filesystem \
     boost-system \
+    boost-variant \
     openssl \
     curl \
     --triplet "$TRIPLET"
 
-echo "vcpkg Android dependencies ready for $TRIPLET."
+BOOST_INCLUDE="$VCPKG_ROOT/installed/$TRIPLET/include"
+for required_header in \
+    boost/algorithm/string.hpp \
+    boost/variant.hpp; do
+    if [[ ! -f "$BOOST_INCLUDE/$required_header" ]]; then
+        echo "ERROR: Required Boost header was not installed: $BOOST_INCLUDE/$required_header" >&2
+        exit 3
+    fi
+done
+
+echo "vcpkg Android dependencies and required Boost headers are ready for $TRIPLET."
