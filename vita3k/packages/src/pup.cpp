@@ -402,7 +402,7 @@ static bool join_files(const fs::path &path, const std::string &filename, const 
             LOG_ERROR("Failed closing decrypted firmware segment: {}", source);
             return false;
         }
-        std::error_code remove_error;
+        boost::system::error_code remove_error;
         fs::remove(source, remove_error);
         if (remove_error) {
             LOG_WARN("Unable to remove temporary firmware segment {}: {}", source, remove_error.message());
