@@ -789,7 +789,7 @@ public class MainActivity extends Activity {
         button.setBackground(roundBackground(
                 primary ? 0xE50968EF : 0xD3112854,
                 primary ? 0xFF66B5FF : 0x77638EC8, dp(14)));
-        button.setMinHeight(dp(primary ? 68 : 62));
+        button.setMinimumHeight(dp(primary ? 68 : 62));
         button.setClickable(true);
         button.setFocusable(true);
         button.setElevation(primary ? dp(7) : dp(2));
