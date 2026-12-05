@@ -111,38 +111,41 @@ static std::string make_filename(unsigned char *hdr, int64_t filetype) {
     return fmt::format("unknown-0x{:X}.pkg", filetype);
 }
 
-static bool extract_pup_files(const fs::path &pup, const fs::path &output) {
+static bool extract_pup_files(const fs::path &pup, const fs::path &output, std::string *failure_reason = nullptr) {
+    const auto fail = [&](const std::string &reason) {
+        if (failure_reason)
+            *failure_reason = reason;
+        LOG_ERROR("PUP extraction failed: {}", reason);
+        return false;
+    };
+    if (failure_reason)
+        failure_reason->clear();
     constexpr uint64_t SCEUF_HEADER_SIZE = 0x80;
     constexpr uint64_t SCEUF_FILEREC_SIZE = 0x20;
     constexpr size_t COPY_BUFFER_SIZE = 1024 * 1024;
 
     FILE *raw_file = host::dialog::filesystem::resolve_host_handle(pup);
     if (!raw_file) {
-        LOG_ERROR("Unable to open firmware package: {}", pup);
-        return false;
+        return fail("Tidak dapat membuka file PUP dari penyimpanan aplikasi.");
     }
     std::unique_ptr<FILE, decltype(&fclose)> file(raw_file, &fclose);
     FILE *infile = file.get();
 
     if (fseek(infile, 0, SEEK_END) != 0) {
-        LOG_ERROR("Unable to seek firmware package");
-        return false;
+        return fail("Tidak dapat membaca ukuran file PUP.");
     }
     const long end_position = ftell(infile);
     if (end_position < 0 || static_cast<uint64_t>(end_position) < SCEUF_HEADER_SIZE) {
-        LOG_ERROR("Firmware package is too small");
-        return false;
+        return fail("Ukuran file PUP lebih kecil daripada header minimum.");
     }
     const uint64_t file_size = static_cast<uint64_t>(end_position);
 
     char header[SCEUF_HEADER_SIZE];
     if (fseek(infile, 0, SEEK_SET) != 0 || fread(header, 1, sizeof(header), infile) != sizeof(header)) {
-        LOG_ERROR("Unable to read firmware package header");
-        return false;
+        return fail("Header PUP tidak dapat dibaca lengkap.");
     }
     if (strncmp(header, "SCEUF", 5) != 0) {
-        LOG_ERROR("Invalid PUP header");
-        return false;
+        return fail("Header tidak memiliki magic SCEUF; file yang diterima bukan PUP valid atau data berubah saat disalin.");
     }
 
     uint32_t cnt = 0;
@@ -156,8 +159,7 @@ static bool extract_pup_files(const fs::path &pup, const fs::path &output) {
 
     const uint64_t max_records = (file_size - SCEUF_HEADER_SIZE) / SCEUF_FILEREC_SIZE;
     if (cnt == 0 || cnt > max_records) {
-        LOG_ERROR("Invalid PUP file table: {} entries (maximum {})", cnt, max_records);
-        return false;
+        return fail(fmt::format("Tabel PUP tidak valid: {} entri, batas berdasarkan ukuran file {}.", cnt, max_records));
     }
 
     LOG_INFO("PUP Version: 0x{:0}", pup_version);
@@ -171,8 +173,7 @@ static bool extract_pup_files(const fs::path &pup, const fs::path &output) {
         char rec[SCEUF_FILEREC_SIZE];
         if (fseek(infile, static_cast<long>(record_offset), SEEK_SET) != 0
                 || fread(rec, 1, sizeof(rec), infile) != sizeof(rec)) {
-            LOG_ERROR("Unable to read PUP file record {}", x);
-            return false;
+            return fail(fmt::format("Record tabel PUP nomor {} tidak dapat dibaca.", x));
         }
 
         uint64_t filetype = 0;
@@ -183,8 +184,7 @@ static bool extract_pup_files(const fs::path &pup, const fs::path &output) {
         memcpy(&length, &rec[16], sizeof(length));
 
         if (offset > file_size || length > file_size - offset || length == 0) {
-            LOG_ERROR("Invalid PUP entry bounds at record {}", x);
-            return false;
+            return fail(fmt::format("Offset/panjang entri PUP nomor {} berada di luar ukuran file.", x));
         }
 
         std::string filename;
@@ -192,46 +192,39 @@ static bool extract_pup_files(const fs::path &pup, const fs::path &output) {
             filename = PUP_TYPES.at(filetype);
         } else {
             if (length < HEADER_LENGTH) {
-                LOG_ERROR("Unknown PUP entry {} is too short to identify", x);
-                return false;
+                return fail(fmt::format("Entri PUP nomor {} tidak dikenal dan terlalu pendek untuk identifikasi.", x));
             }
             char sce_header[HEADER_LENGTH];
             if (fseek(infile, static_cast<long>(offset), SEEK_SET) != 0
                     || fread(sce_header, 1, sizeof(sce_header), infile) != sizeof(sce_header)) {
-                LOG_ERROR("Unable to read PUP entry header {}", x);
-                return false;
+                return fail(fmt::format("Header SCE pada entri PUP nomor {} tidak dapat dibaca.", x));
             }
             filename = make_filename(reinterpret_cast<unsigned char *>(sce_header), filetype);
         }
 
         fs::ofstream outfile(output / filename, std::ios::binary | std::ios::trunc);
         if (!outfile.is_open()) {
-            LOG_ERROR("Unable to create extracted PUP entry: {}", output / filename);
-            return false;
+            return fail(fmt::format("Tidak dapat membuat file hasil ekstraksi: {}.", fs_utils::path_to_utf8(output / filename)));
         }
         if (fseek(infile, static_cast<long>(offset), SEEK_SET) != 0) {
-            LOG_ERROR("Unable to seek to PUP entry {}", x);
-            return false;
+            return fail(fmt::format("Tidak dapat menuju data entri PUP nomor {}.", x));
         }
 
         uint64_t remaining = length;
         while (remaining > 0) {
             const size_t chunk = static_cast<size_t>(std::min<uint64_t>(remaining, buffer.size()));
             if (fread(buffer.data(), 1, chunk, infile) != chunk) {
-                LOG_ERROR("Unexpected end of PUP entry {}", x);
-                return false;
+                return fail(fmt::format("Data entri PUP nomor {} terpotong sebelum selesai dibaca.", x));
             }
             outfile.write(buffer.data(), static_cast<std::streamsize>(chunk));
             if (!outfile) {
-                LOG_ERROR("Failed writing extracted PUP entry {}", x);
-                return false;
+                return fail(fmt::format("Gagal menulis hasil ekstraksi entri PUP nomor {}; periksa ruang dan izin penyimpanan.", x));
             }
             remaining -= chunk;
         }
         outfile.close();
         if (!outfile) {
-            LOG_ERROR("Failed to close extracted PUP entry {}", x);
-            return false;
+            return fail(fmt::format("Gagal menyelesaikan file hasil ekstraksi entri PUP nomor {}.", x));
         }
     }
 
@@ -489,8 +482,11 @@ bool install_pup(const fs::path &pref_path, const fs::path &pup_path,
         report_progress(5);
 
         LOG_INFO("Extracting {} to {}", pup_path, pup_dec_root);
-        if (!extract_pup_files(pup_path, pup_dest)) {
-            set_failure("Struktur file PUP tidak valid atau file terpotong saat diekstrak.");
+        std::string extraction_failure;
+        if (!extract_pup_files(pup_path, pup_dest, &extraction_failure)) {
+            set_failure(extraction_failure.empty()
+                ? "Ekstraksi PUP gagal tanpa rincian tambahan."
+                : extraction_failure);
             fs::remove_all(pup_dec_root);
             return false;
         }
