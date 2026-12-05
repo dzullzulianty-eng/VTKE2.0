@@ -88,6 +88,27 @@ static void set_current_game_id(const std::string_view game_id) {
     env->DeleteLocalRef(clazz);
 }
 
+static void notify_android_firmware_progress(uint32_t progress) {
+    JNIEnv *env = reinterpret_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+    if (env == nullptr)
+        return;
+
+    jobject activity = reinterpret_cast<jobject>(SDL_AndroidGetActivity());
+    if (activity == nullptr)
+        return;
+
+    jclass clazz = env->GetObjectClass(activity);
+    if (clazz != nullptr) {
+        jmethodID method = env->GetMethodID(clazz, "onNativeFirmwareInstallProgress", "(I)V");
+        if (method != nullptr)
+            env->CallVoidMethod(activity, method, static_cast<jint>(progress));
+        if (env->ExceptionCheck())
+            env->ExceptionClear();
+        env->DeleteLocalRef(clazz);
+    }
+    env->DeleteLocalRef(activity);
+}
+
 static void notify_android_installer_result(bool success, const std::string &message) {
     JNIEnv *env = reinterpret_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
     if (env == nullptr)
@@ -266,6 +287,7 @@ int main(int argc, char *argv[]) {
                     std::string install_failure;
                     installer_success = install_pup(pref_path, fs_utils::utf8_to_path(*cfg.pup_path), [](uint32_t progress) {
                         LOG_INFO("Firmware installation progress: {}%", progress);
+                        notify_android_firmware_progress(progress);
                     }, &install_failure);
                     if (installer_success) {
                         try { fs::remove_all(pref_path / "PUP_DEC"); }

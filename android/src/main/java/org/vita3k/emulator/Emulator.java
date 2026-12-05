@@ -1,6 +1,7 @@
 package org.vita3k.emulator;
 
 
+import android.app.ProgressDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -43,11 +44,55 @@ public class Emulator extends SDLActivity
 {
     private String currentGameId = "";
     private EmuSurface mSurface;
+    private ProgressDialog firmwareProgressDialog;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         applySavedOrientation();
+        if (isFirmwareInstallLaunch()) showFirmwareInstallProgress(0);
+    }
+
+    private boolean isFirmwareInstallLaunch() {
+        String[] args = getIntent().getStringArrayExtra(EXTRA_ARGUMENTS);
+        if (args == null) return false;
+        for (String arg : args) {
+            if ("--firmware".equals(arg)) return true;
+        }
+        return false;
+    }
+
+    private void showFirmwareInstallProgress(int progress) {
+        if (isFinishing()) return;
+        if (firmwareProgressDialog == null) {
+            firmwareProgressDialog = new ProgressDialog(this);
+            firmwareProgressDialog.setTitle("Memasang firmware PS Vita");
+            firmwareProgressDialog.setMessage("Menyiapkan instalasi...");
+            firmwareProgressDialog.setProgressStyle(ProgressDialog.STYLE_HORIZONTAL);
+            firmwareProgressDialog.setMax(100);
+            firmwareProgressDialog.setProgress(0);
+            firmwareProgressDialog.setIndeterminate(false);
+            firmwareProgressDialog.setCancelable(false);
+            firmwareProgressDialog.setCanceledOnTouchOutside(false);
+            firmwareProgressDialog.show();
+        }
+        int safeProgress = Math.max(0, Math.min(100, progress));
+        firmwareProgressDialog.setProgress(safeProgress);
+        firmwareProgressDialog.setMessage(getFirmwareProgressMessage(safeProgress));
+    }
+
+    private String getFirmwareProgressMessage(int progress) {
+        if (progress < 10) return "Membaca dan memvalidasi file PUP... " + progress + "%";
+        if (progress < 30) return "Mengekstrak data firmware... " + progress + "%";
+        if (progress < 65) return "Memproses dan mendekripsi paket firmware... " + progress + "%";
+        if (progress < 82) return "Menyusun partisi sistem... " + progress + "%";
+        if (progress < 100) return "Memasang partisi os0 dan vs0... " + progress + "%";
+        return "Menyelesaikan instalasi... 100%";
+    }
+
+    @Keep
+    public void onNativeFirmwareInstallProgress(int progress) {
+        runOnUiThread(() -> showFirmwareInstallProgress(progress));
     }
 
     private void applySavedOrientation() {
@@ -119,6 +164,12 @@ public class Emulator extends SDLActivity
                 .putString("dashboard.installer.result.message",
                         message == null ? "Proses installer selesai." : message)
                 .commit();
+        runOnUiThread(() -> {
+            if (firmwareProgressDialog != null && firmwareProgressDialog.isShowing()) {
+                firmwareProgressDialog.dismiss();
+                firmwareProgressDialog = null;
+            }
+        });
     }
 
     public static final String EXTRA_ARGUMENTS = "AppStartParameters";
