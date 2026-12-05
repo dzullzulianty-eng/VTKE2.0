@@ -989,8 +989,11 @@ public class MainActivity extends Activity {
     private boolean isFirmwareInstalled() {
         File external = getExternalFilesDir(null);
         if (external == null) return false;
-        File vita = new File(external, "vita");
-        return directoryHasFiles(new File(vita, "os0")) && directoryHasFiles(new File(vita, "vs0"));
+        // Vita3K's native Config::get_pref_path() resolves directly to the
+        // SDL Android external-files directory. install_pup() writes partitions
+        // to pref_path/os0 and pref_path/vs0 (not pref_path/vita/os0).
+        return directoryHasFiles(new File(external, "os0"))
+                && directoryHasFiles(new File(external, "vs0"));
     }
 
     private boolean directoryHasFiles(File directory) {
@@ -1002,7 +1005,8 @@ public class MainActivity extends Activity {
     private int countInstalledGames() {
         File external = getExternalFilesDir(null);
         if (external == null) return 0;
-        File appRoot = new File(external, "vita/ux0/app");
+        // Keep dashboard game discovery aligned with Vita3K's native pref_path.
+        File appRoot = new File(external, "ux0/app");
         File[] titles = appRoot.listFiles();
         if (titles == null) return 0;
         int count = 0;
