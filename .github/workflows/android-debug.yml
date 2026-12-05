@@ -5,29 +5,32 @@ on:
   push:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 jobs:
   build-android:
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     steps:
       - name: Checkout source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
           cache: gradle
 
-      # The GitHub-hosted Ubuntu image already contains Android command-line
-      # tools. Do not use setup-android's default "tools" package: it is
-      # obsolete and causes sdkmanager to fail before the build starts.
       - name: Configure Android SDK
         shell: bash
         run: |
+          set -euo pipefail
+
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$(command -v sdkmanager || true)"
+
           if [[ -z "$SDKMANAGER" ]]; then
             for candidate in "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager; do
               if [[ -x "$candidate" ]]; then
@@ -36,24 +39,56 @@ jobs:
               fi
             done
           fi
+
           if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
             echo "ERROR: Android sdkmanager was not found on the runner." >&2
             exit 1
           fi
+
           echo "Using Android SDK: $SDK_ROOT"
           echo "Using sdkmanager: $SDKMANAGER"
           export ANDROID_HOME="$SDK_ROOT"
           export ANDROID_SDK_ROOT="$SDK_ROOT"
-          yes | "$SDKMANAGER" --licenses >/dev/null
-          "$SDKMANAGER" --install \
+
+          # sdkmanager normally closes stdin after all licenses are accepted.
+          # The 'yes' process can therefore exit with SIGPIPE (141). Do not let
+          # pipefail mistake that expected SIGPIPE for an SDK installation error;
+          # check the sdkmanager (last command) exit code itself.
+          set +e
+          set +o pipefail
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          LICENSE_STATUS=$?
+          set -o pipefail
+          set -e
+
+          if [[ "$LICENSE_STATUS" -ne 0 ]]; then
+            echo "ERROR: sdkmanager --licenses failed with exit code $LICENSE_STATUS." >&2
+            exit "$LICENSE_STATUS"
+          fi
+
+          "$SDKMANAGER" --sdk_root="$SDK_ROOT" \
             "platform-tools" \
             "platforms;android-34" \
             "build-tools;34.0.0" \
             "ndk;26.3.11579264" \
             "cmake;3.22.1"
+
+          for required_path in \
+            "platform-tools" \
+            "platforms/android-34" \
+            "build-tools/34.0.0" \
+            "ndk/26.3.11579264" \
+            "cmake/3.22.1"; do
+            if [[ ! -e "$SDK_ROOT/$required_path" ]]; then
+              echo "ERROR: Android SDK component was not installed: $required_path" >&2
+              exit 1
+            fi
+          done
+
           echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$SDK_ROOT/ndk/26.3.11579264" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$SDK_ROOT/ndk/26.3.11579264" >> "$GITHUB_ENV"
 
       - name: Install vcpkg
         shell: bash
@@ -77,7 +112,7 @@ jobs:
 
       - name: Upload APK
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Vita3K-Android-ARM64-Debug
           path: android/build/outputs/apk/debug/*.apk
