@@ -18,6 +18,7 @@
 #include <module/module.h>
 
 #include <dialog/types.h>
+#include <dialog/state.h>
 #include <emuenv/app_util.h>
 #include <io/device.h>
 #include <io/functions.h>
