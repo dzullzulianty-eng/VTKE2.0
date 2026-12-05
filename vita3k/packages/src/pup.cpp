@@ -81,7 +81,7 @@ static const char *FSTYPE[] = {
     "psp_emulist",
 };
 
-static std::string make_filename(unsigned char *hdr, int64_t filetype) {
+static std::string make_filename(unsigned char *hdr, int64_t filetype, uint32_t entry_index) {
     uint32_t magic = 0;
     uint32_t version = 0;
     uint32_t flags = 0;
@@ -97,7 +97,7 @@ static std::string make_filename(unsigned char *hdr, int64_t filetype) {
         // metaoffs comes from the untrusted PUP entry. Validate it before
         // dereferencing so malformed headers cannot read beyond this buffer.
         if (metaoffs > HEADER_LENGTH - 5)
-            return fmt::format("unknown-0x{:X}.pkg", filetype);
+            return fmt::format("aux-entry-{:02}-0x{:X}.bin", entry_index, filetype);
         const unsigned char t = hdr[metaoffs + 4];
 
         static int typecount = 0;
@@ -108,7 +108,9 @@ static std::string make_filename(unsigned char *hdr, int64_t filetype) {
             return name;
         }
     }
-    return fmt::format("unknown-0x{:X}.pkg", filetype);
+    // Do not send non-SCE or unrecognized records to decrypt_segments().
+    // They are auxiliary PUP payloads, not firmware filesystem packages.
+    return fmt::format("aux-entry-{:02}-0x{:X}.bin", entry_index, filetype);
 }
 
 static bool extract_pup_files(const fs::path &pup, const fs::path &output, std::string *failure_reason = nullptr) {
@@ -204,7 +206,11 @@ static bool extract_pup_files(const fs::path &pup, const fs::path &output, std::
                         || fread(sce_header, 1, sizeof(sce_header), infile) != sizeof(sce_header)) {
                     return fail(fmt::format("Header SCE pada entri PUP nomor {} tidak dapat dibaca.", x));
                 }
-                filename = make_filename(reinterpret_cast<unsigned char *>(sce_header), filetype);
+                filename = make_filename(reinterpret_cast<unsigned char *>(sce_header), filetype, x);
+                if (fs::path(filename).extension() == ".bin") {
+                    LOG_WARN("Preserving non-SCE PUP entry {} (type 0x{:X}, {} bytes) as auxiliary data",
+                        x, filetype, length);
+                }
             }
         }
 
