@@ -20,6 +20,7 @@
 #include <guest_lang/functions.h>
 
 #include <config/state.h>
+#include <dialog/state.h>
 #include <ime/state.h>
 #include <util/fs.h>
 

@@ -8,4 +8,4 @@ add_library(
 
 target_include_directories(lang PUBLIC include)
 target_link_libraries(lang PUBLIC emuenv ime compat_types)
-target_link_libraries(lang PRIVATE config guest_lang pugixml::pugixml util)
+target_link_libraries(lang PRIVATE config dialog guest_lang pugixml::pugixml util)
