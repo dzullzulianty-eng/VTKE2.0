@@ -555,8 +555,15 @@ public class MainActivity extends Activity {
         } else if (success && !firmwareDetected) {
             message = "Installer melaporkan selesai, tetapi folder firmware os0/vs0 belum terdeteksi. Periksa log Vita3K.";
         }
-        Toast.makeText(this, message,
-                success && firmwareDetected ? Toast.LENGTH_SHORT : Toast.LENGTH_LONG).show();
+        if (success && firmwareDetected) {
+            Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+        } else {
+            new AlertDialog.Builder(this)
+                    .setTitle("Instalasi firmware gagal")
+                    .setMessage(message)
+                    .setPositiveButton("OK", null)
+                    .show();
+        }
     }
 
     private static final class WizardProgressView extends View {

@@ -263,16 +263,19 @@ int main(int argc, char *argv[]) {
                 LOG_INFO("Installing firmware file {}", *cfg.pup_path);
                 try {
                     const auto pref_path = cfg.get_pref_path();
+                    std::string install_failure;
                     installer_success = install_pup(pref_path, fs_utils::utf8_to_path(*cfg.pup_path), [](uint32_t progress) {
                         LOG_INFO("Firmware installation progress: {}%", progress);
-                    });
+                    }, &install_failure);
                     if (installer_success) {
                         try { fs::remove_all(pref_path / "PUP_DEC"); }
                         catch (const std::exception &cleanup_error) { LOG_WARN("Could not clean firmware temp folder: {}", cleanup_error.what()); }
                     }
                     installer_message = installer_success
                         ? "Firmware berhasil dipasang. Tekan MULAI VITA3K untuk membuka emulator."
-                        : "Instalasi firmware gagal. Periksa file PUP dan ruang penyimpanan.";
+                        : "Instalasi firmware gagal: " + (install_failure.empty()
+                            ? std::string("periksa file PUP dan ruang penyimpanan.")
+                            : install_failure);
                 } catch (const std::exception &error) {
                     installer_success = false;
                     installer_message = std::string("Instalasi firmware gagal: ") + error.what();

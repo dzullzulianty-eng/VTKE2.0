@@ -31,7 +31,8 @@
 
 struct SfoFile;
 
-bool install_pup(const fs::path &pref_path, const fs::path &pup_path, const std::function<void(uint32_t)> &progress_callback = nullptr);
+bool install_pup(const fs::path &pref_path, const fs::path &pup_path,
+    const std::function<void(uint32_t)> &progress_callback = nullptr, std::string *failure_reason = nullptr);
 
 bool create_license(EmuEnvState &emuenv, const std::string &zRIF);
 bool copy_license(EmuEnvState &emuenv, const fs::path &license_path);

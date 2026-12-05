@@ -265,8 +265,11 @@ static bool decrypt_segments(std::ifstream &infile, const fs::path &outdir, cons
 
     const auto scesegs = get_segments(infile, sce_hdr, SCE_KEYS, sysver, selftype);
     if (scesegs.empty()) {
-        LOG_ERROR("Firmware package contains no decryptable segments: {}", filename);
-        return false;
+        // PUP files may include auxiliary or unsupported packages that do not
+        // contribute a decryptable filesystem segment. Ignore those here;
+        // required os0/vs0 images are validated after all packages are processed.
+        LOG_WARN("Skipping firmware package without decryptable segments: {}", filename);
+        return true;
     }
 
     infile.clear();
@@ -453,12 +456,19 @@ static bool decrypt_pup_packages(const fs::path &src, const fs::path &dest, KeyS
     return true;
 }
 
-bool install_pup(const fs::path &pref_path, const fs::path &pup_path, const std::function<void(uint32_t)> &progress_callback) {
+bool install_pup(const fs::path &pref_path, const fs::path &pup_path,
+    const std::function<void(uint32_t)> &progress_callback, std::string *failure_reason) {
     const fs::path pup_dec_root = pref_path / "PUP_DEC";
     const fs::path pup_dest = pup_dec_root / "PUP";
     const fs::path pup_dec = pup_dec_root / "PUP_dec";
     const fs::path stage_path = pup_dec_root / "install_stage";
     const fs::path backup_path = pup_dec_root / "previous";
+    if (failure_reason)
+        failure_reason->clear();
+    const auto set_failure = [&](const std::string &message) {
+        if (failure_reason)
+            *failure_reason = message;
+    };
     const auto report_progress = [&](uint32_t value) {
         if (progress_callback) progress_callback(value);
     };
@@ -470,6 +480,7 @@ bool install_pup(const fs::path &pref_path, const fs::path &pup_path, const std:
     try {
         if (!fs::is_regular_file(pup_path)) {
             LOG_ERROR("Firmware package does not exist or is not a regular file: {}", pup_path);
+            set_failure("File PUP tidak ditemukan atau tidak dapat dibaca.");
             return false;
         }
         if (fs::exists(pup_dec_root))
@@ -479,6 +490,7 @@ bool install_pup(const fs::path &pref_path, const fs::path &pup_path, const std:
 
         LOG_INFO("Extracting {} to {}", pup_path, pup_dec_root);
         if (!extract_pup_files(pup_path, pup_dest)) {
+            set_failure("Struktur file PUP tidak valid atau file terpotong saat diekstrak.");
             fs::remove_all(pup_dec_root);
             return false;
         }
@@ -488,6 +500,7 @@ bool install_pup(const fs::path &pref_path, const fs::path &pup_path, const std:
         register_keys(SCE_KEYS, 0);
         report_progress(30);
         if (!decrypt_pup_packages(pup_dest, pup_dec, SCE_KEYS)) {
+            set_failure("Dekripsi paket firmware gagal. Periksa kecocokan dan keutuhan file PUP.");
             fs::remove_all(pup_dec_root);
             return false;
         }
@@ -499,6 +512,7 @@ bool install_pup(const fs::path &pref_path, const fs::path &pup_path, const std:
         };
         if (!has_image("os0") || !has_image("vs0")) {
             LOG_ERROR("Firmware package did not produce both os0.img and vs0.img");
+            set_failure("Partisi os0 atau vs0 tidak berhasil dibentuk dari PUP.");
             fs::remove_all(pup_dec_root);
             return false;
         }
@@ -513,6 +527,7 @@ bool install_pup(const fs::path &pref_path, const fs::path &pup_path, const std:
             const fs::path partition_root = stage_path / partition;
             if (!fs::is_directory(partition_root) || fs::is_empty(partition_root)) {
                 LOG_ERROR("Firmware partition {} extracted as empty", partition);
+                set_failure("Ekstraksi partisi " + partition + " kosong atau gagal.");
                 fs::remove_all(pup_dec_root);
                 return false;
             }
@@ -547,8 +562,10 @@ bool install_pup(const fs::path &pref_path, const fs::path &pup_path, const std:
         report_progress(100);
         return true;
     } catch (const std::exception &error) {
+        set_failure(std::string("Kesalahan filesystem atau ekstraksi: ") + error.what());
         LOG_ERROR("Firmware installation failed: {}", error.what());
     } catch (...) {
+        set_failure("Kesalahan yang tidak diketahui saat memasang firmware.");
         LOG_ERROR("Firmware installation failed with an unknown error");
     }
 
