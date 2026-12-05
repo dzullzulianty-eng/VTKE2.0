@@ -1,0 +1,15 @@
+Phase 3 removed dependency edges (source components remain retained):
+
+- modules -> packages: removed; guest modules use the new sfo target for SFO metadata parsing.
+- modules -> host_dialog (transitive through packages): removed from the Core link closure.
+- emuenv -> packages: removed; EmuEnvState uses the standalone sfo target for its SFO types.
+- emuenv -> app: removed from the emuenv target.
+- emuenv -> lang: removed from the emuenv target.
+- dialog -> lang: replaced by dialog -> guest_lang.
+- ime -> lang state: replaced by ime -> guest_lang.
+- lang -> gui: removed; language parsing now uses compat_types and guest_lang without GUI types.
+- compat -> gui: removed; compatibility data/update service is GUI-independent.
+
+Preserved separately from the Core target:
+- packages target and .pkg/.pup/license installer sources remain available to the original Vita3K application.
+- gui/app/lang/compat frontend features are not deleted; they are excluded from vita3k_core's link closure.

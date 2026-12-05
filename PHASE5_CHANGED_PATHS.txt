@@ -1,0 +1,30 @@
+Vita3K Core — Phase 5 dashboard UI extension inventory
+======================================================
+
+Added: 6 files
+Modified: 8 files (including SOURCE_MANIFEST.tsv)
+
+Modified:
+  SOURCE_MANIFEST.tsv
+  android/src/main/AndroidManifest.xml
+  android/src/main/java/org/vita3k/emulator/Emulator.java
+  android/src/main/res/values/styles.xml
+  PHASE5_ANDROID_HOST.md
+  PHASE5_README.md
+  PHASE5_VALIDATION.md
+  PHASE5_CHANGED_PATHS.txt
+
+Added:
+  android/src/main/java/org/vita3k/emulator/MainActivity.java
+  android/src/main/java/org/vita3k/emulator/SettingsDialog.java
+  android/src/main/java/org/vita3k/emulator/VitaConfigBridge.java
+  android/src/main/res/drawable-nodpi/dashboard_background.webp
+  PHASE5_DASHBOARD_UI.md
+  tools/check-dashboard-ui.py
+
+The dashboard is the Android launcher shell. The actual emulator window remains owned by the existing SDL Activity and retains the Phase 5 surface-readiness handling.
+
+Validation:
+  Android XML resources and manifest parse successfully.
+  Gradle Java compilation could not run because the Gradle 8.6 wrapper download was unreachable.
+  Native ARM64 linking, APK packaging and device testing remain unverified; see PHASE5_VALIDATION.md.

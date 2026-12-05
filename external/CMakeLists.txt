@@ -1,0 +1,489 @@
+include(${CMAKE_ROOT}/Modules/ExternalProject.cmake)
+
+# Keep CMake option policy consistent across bundled third-party projects.
+set(CMAKE_POLICY_DEFAULT_CMP0077 "NEW")
+
+# Tracy is useful for development, but must not be an implicit Core-only build
+# dependency. A caller can still explicitly enable it for a profiling build.
+if(NOT CMAKE_BUILD_TYPE STREQUAL "Release")
+    if(VITA3K_BUILD_FRONTEND)
+        set(_VITA3K_TRACY_DEFAULT ON)
+    else()
+        set(_VITA3K_TRACY_DEFAULT OFF)
+    endif()
+    option(TRACY_ENABLE_ON_CORE_COMPONENTS
+        "Enable Tracy profiling in core emulator components"
+        ${_VITA3K_TRACY_DEFAULT})
+else()
+    set(TRACY_ENABLE_ON_CORE_COMPONENTS OFF)
+endif()
+
+function(check_submodules_present)
+    file(READ "${CMAKE_SOURCE_DIR}/.gitmodules" gitmodules)
+    string(REGEX MATCHALL "path *= *[^ \t\r\n]*" gitmodules "${gitmodules}")
+
+    set(frontend_only_submodules
+        external/imgui
+        external/imgui_club
+        external/libfat16
+        external/psvpfstools
+        external/nativefiledialog-extended)
+
+    foreach(module IN LISTS gitmodules)
+        string(REGEX REPLACE "path *= *" "" module "${module}")
+
+        set(required TRUE)
+        if(NOT VITA3K_BUILD_FRONTEND AND module IN_LIST frontend_only_submodules)
+            set(required FALSE)
+        endif()
+        # Android uses the platform document picker through filesystem_android.cpp.
+        # The nativefiledialog target is only added for desktop frontend builds below.
+        if(ANDROID AND module STREQUAL "external/nativefiledialog-extended")
+            set(required FALSE)
+        endif()
+        if((NOT VITA3K_BUILD_TESTS OR ANDROID) AND module STREQUAL "external/googletest")
+            set(required FALSE)
+        endif()
+        if(NOT USE_UNICORN AND module STREQUAL "external/unicorn")
+            set(required FALSE)
+        endif()
+        if(NOT TRACY_ENABLE_ON_CORE_COMPONENTS AND module STREQUAL "external/tracy")
+            set(required FALSE)
+        endif()
+        if(Boost_FOUND AND module STREQUAL "external/boost")
+            set(required FALSE)
+        endif()
+        if(NOT WIN32 AND module STREQUAL "external/dirent")
+            set(required FALSE)
+        endif()
+        if(NOT ANDROID AND module STREQUAL "external/sdl")
+            set(required FALSE)
+        endif()
+        if(ANDROID AND module STREQUAL "external/sdl2-cmake-scripts")
+            set(required FALSE)
+        endif()
+        if(NOT ANDROID AND module STREQUAL "external/libadrenotools")
+            set(required FALSE)
+        endif()
+
+        if(required)
+            file(GLOB module_contents "${CMAKE_SOURCE_DIR}/${module}/*")
+            list(LENGTH module_contents module_content_count)
+            if(module_content_count EQUAL 0)
+                list(APPEND missing_required_submodules "${module}")
+            endif()
+        else()
+            list(APPEND skipped_optional_submodules "${module}")
+        endif()
+    endforeach()
+
+    if(skipped_optional_submodules)
+        list(JOIN skipped_optional_submodules ", " skipped_optional_text)
+        message(STATUS "Skipping optional submodules for this build mode: ${skipped_optional_text}")
+    endif()
+
+    if(missing_required_submodules)
+        list(JOIN missing_required_submodules "\n  - " missing_required_text)
+        message(FATAL_ERROR
+            "Required source submodules are empty for this build mode:\n  - ${missing_required_text}\n"
+            "Initialize the corresponding Git submodules with: git submodule update --init --recursive")
+    endif()
+endfunction()
+
+check_submodules_present()
+
+# Set folder for external projects (for project tree in IDE)
+set(CMAKE_FOLDER externals)
+
+# Define the Architecture variable, right now it should only contain "x86_64" or "arm64"
+include("dynarmic/CMakeModules/DetectArchitecture.cmake")
+
+option(BUILD_SHARED_LIBS "Build shared library" OFF)
+option(CAPSTONE_ARCHITECTURE_DEFAULT "Whether architectures are enabled by default" OFF)
+option(CAPSTONE_ARM_SUPPORT "ARM support" ON)
+add_subdirectory(capstone EXCLUDE_FROM_ALL)
+
+add_library(dirent INTERFACE)
+
+if(WIN32)
+	target_include_directories(dirent INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/dirent/include")
+endif()
+
+add_library(printf INTERFACE)
+target_include_directories(printf INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/printf")
+
+set(FMT_INSTALL ON)
+add_subdirectory(fmt)
+set(fmt_DIR fmt)
+
+set(SPDLOG_WCHAR_FILENAMES ON CACHE BOOL "")
+set(SPDLOG_NO_THREAD_ID ON CACHE BOOL "")
+set(SPDLOG_FMT_EXTERNAL ON CACHE BOOL "")
+add_subdirectory(spdlog EXCLUDE_FROM_ALL)
+
+add_library(stb INTERFACE)
+target_include_directories(stb INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/stb")
+
+add_library(ddspp INTERFACE)
+target_include_directories(ddspp INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/ddspp")
+
+if(VITA3K_BUILD_FRONTEND)
+    add_library(cppcommon STATIC CppCommon/source/cpu.cpp CppCommon/source/environment.cpp)
+    target_include_directories(cppcommon PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/CppCommon")
+endif()
+
+add_library(glad STATIC "${CMAKE_CURRENT_SOURCE_DIR}/glad/src/glad.c")
+target_include_directories(glad PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/glad/include")
+
+add_library(better-enums INTERFACE)
+target_include_directories(better-enums INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/better-enums")
+target_compile_definitions(better-enums INTERFACE BETTER_ENUMS_STRICT_CONVERSION=1)
+
+if(VITA3K_BUILD_TESTS AND NOT ANDROID)
+    add_library(googletest STATIC googletest/googletest/src/gtest_main.cc googletest/googletest/src/gtest-all.cc)
+    target_include_directories(googletest PUBLIC googletest/googletest/include)
+    target_include_directories(googletest PRIVATE googletest/googletest)
+    target_compile_definitions(googletest PUBLIC GTEST_HAS_PTHREAD=0)
+endif()
+
+add_library(concurrentqueue INTERFACE)
+target_include_directories(concurrentqueue INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/concurrentqueue")
+
+if(VITA3K_BUILD_FRONTEND)
+    add_subdirectory(libfat16)
+
+    # The ImGui target includes both imgui and imgui_club and is only required
+    # by the original application frontend.
+    add_library(imgui STATIC imgui/imgui.cpp imgui/imgui_draw.cpp imgui/imgui_tables.cpp imgui/imgui_widgets.cpp imgui/misc/cpp/imgui_stdlib.cpp)
+    target_compile_definitions(imgui PRIVATE IMGUI_DISABLE_DEMO_WINDOWS)
+    target_include_directories(imgui PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/imgui"
+        "${CMAKE_CURRENT_SOURCE_DIR}/imgui_club/imgui_memory_editor/")
+endif()
+
+add_library(miniz STATIC miniz/miniz.c miniz/miniz.h)
+target_include_directories(miniz PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/miniz")
+
+add_library(sdl2 INTERFACE)
+if(ANDROID)
+	target_include_directories(sdl2 INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/sdl/android/include")
+	target_link_libraries(sdl2 INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/sdl/android/lib/${ANDROID_ABI}/libSDL2.a")
+	target_link_libraries(sdl2 INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/sdl/android/lib/${ANDROID_ABI}/libcpufeatures.a")
+	target_link_libraries(sdl2 INTERFACE GLESv1_CM GLESv2)
+else()
+	set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_CURRENT_SOURCE_DIR}/sdl2-cmake-scripts")
+	if(APPLE)
+		set(SDL2_PATH "${CMAKE_CURRENT_SOURCE_DIR}/sdl/macos" CACHE PATH "Where SDL2 is located" FORCE)
+	elseif(WIN32)
+		set(SDL2_PATH "${CMAKE_CURRENT_SOURCE_DIR}/sdl/windows" CACHE PATH "Where SDL2 is located" FORCE)
+		set(SDL2_INCLUDE_DIR "${SDL2_PATH}/include" CACHE PATH "Where the SDL2 include files can be found" FORCE)
+	endif()
+	find_package(SDL2 REQUIRED)
+	target_include_directories(sdl2 INTERFACE "${SDL2_INCLUDE_DIR}")
+	target_link_libraries(sdl2 INTERFACE "${SDL2_LIBRARY}")
+endif()
+
+# Cubeb setup, from https://github.com/RPCS3/rpcs3/blob/master/3rdparty/cubeb/CMakeLists.txt
+set(BUILD_SHARED_LIBS FALSE CACHE BOOL "Don't build shared libs")
+set(BUILD_TESTS FALSE CACHE BOOL "Don't build tests")
+set(BUILD_RUST_LIBS FALSE CACHE BOOL "Don't build rust libs")
+set(BUILD_TOOLS FALSE CACHE BOOL "Don't build tools")
+set(BUNDLE_SPEEX TRUE CACHE BOOL "Bundle the speex library")
+set(LAZY_LOAD_LIBS TRUE CACHE BOOL "Lazily load shared libraries")
+set(USE_SANITIZERS FALSE CACHE BOOL "Dont't use sanitizers")
+
+add_subdirectory(cubeb EXCLUDE_FROM_ALL)
+
+if (ARCHITECTURE STREQUAL "arm64")
+	target_compile_definitions(speex PUBLIC
+		#_USE_NEON
+	)
+elseif (ARCHITECTURE STREQUAL "x86_64")
+	target_compile_definitions(speex PUBLIC
+		_USE_SSE
+		_USE_SSE2
+	)
+endif ()
+
+if(ANDROID)
+	add_subdirectory(libadrenotools)
+endif()
+
+if(WIN32)
+	add_library(winsock INTERFACE)
+	find_library(WSOCK32 wsock32)
+	find_library(WS2_32 ws2_32)
+	find_library(IPHLPAPI iphlpapi)
+	target_link_libraries(winsock INTERFACE WSOCK32 WS2_32 IPHLPAPI)
+endif()
+
+if(USE_UNICORN)
+	set(UNICORN_ARCH "arm")
+	add_subdirectory(unicorn EXCLUDE_FROM_ALL)
+endif()
+
+if(USE_DYNARMIC)
+	set(DYNARMIC_TESTS OFF CACHE BOOL "")
+	set(DYNARMIC_NO_BUNDLED_FMT ON CACHE BOOL "")
+	set(DYNARMIC_FRONTENDS "A32" CACHE STRING "")
+	add_subdirectory(dynarmic)
+
+	if(MSVC)
+		if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+			get_target_property(MCL_COMPILE_OPTIONS mcl COMPILE_OPTIONS)
+			list(REMOVE_ITEM MCL_COMPILE_OPTIONS /std:c++latest)
+			set_property(TARGET mcl PROPERTY COMPILE_OPTIONS ${MCL_COMPILE_OPTIONS})
+		endif()
+	endif()
+endif()
+
+add_library(vita-toolchain INTERFACE)
+target_include_directories(vita-toolchain INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/vita-toolchain/src")
+
+option(YAML_CPP_BUILD_TOOLS "Enable parse tools" OFF)
+option(YAML_CPP_BUILD_CONTRIB "Enable contrib stuff in library" OFF)
+add_subdirectory(yaml-cpp EXCLUDE_FROM_ALL)
+
+if(VITA3K_BUILD_FRONTEND AND USE_DISCORD_RICH_PRESENCE)
+	if(NOT EXISTS "${CMAKE_BINARY_DIR}/external/discord_game_sdk.zip")
+		message(STATUS "Downloading discord gamesdk...")
+		file(DOWNLOAD https://dl-game-sdk.discordapp.net/latest/discord_game_sdk.zip
+			"${CMAKE_BINARY_DIR}/external/discord_game_sdk.zip" SHOW_PROGRESS)
+	endif()
+	
+  if(NOT EXISTS "${CMAKE_BINARY_DIR}/external/discord_game_sdk")
+    file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/external/discord_game_sdk")
+    execute_process(COMMAND ${CMAKE_COMMAND} -E tar xf "${CMAKE_BINARY_DIR}/external/discord_game_sdk.zip"
+      WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/external/discord_game_sdk")
+    file(RENAME "${CMAKE_BINARY_DIR}/external/discord_game_sdk/lib/x86_64/discord_game_sdk.so"
+      "${CMAKE_BINARY_DIR}/external/discord_game_sdk/lib/x86_64/libdiscord_game_sdk.so")
+  endif()
+
+	add_library(discord-rpc STATIC
+		${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp/achievement_manager.cpp
+		${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp/activity_manager.cpp
+		${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp/application_manager.cpp
+		${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp/core.cpp
+		${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp/image_manager.cpp
+		${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp/lobby_manager.cpp
+		${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp/network_manager.cpp
+		${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp/overlay_manager.cpp
+		${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp/relationship_manager.cpp
+		${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp/storage_manager.cpp
+		${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp/store_manager.cpp
+		${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp/types.cpp
+		${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp/user_manager.cpp
+		${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp/voice_manager.cpp)
+
+	if(APPLE)
+		if(ARCHITECTURE STREQUAL "x86_64")
+			target_link_libraries(discord-rpc PUBLIC "${CMAKE_BINARY_DIR}/external/discord_game_sdk/lib/x86_64/discord_game_sdk.dylib")
+		else()
+			target_link_libraries(discord-rpc PUBLIC "${CMAKE_BINARY_DIR}/external/discord_game_sdk/lib/aarch64/discord_game_sdk.dylib")
+		endif()
+	elseif(WIN32)
+		target_link_libraries(discord-rpc PUBLIC "${CMAKE_BINARY_DIR}/external/discord_game_sdk/lib/x86_64/discord_game_sdk.dll.lib")
+	elseif(UNIX)
+		target_link_libraries(discord-rpc PUBLIC "${CMAKE_BINARY_DIR}/external/discord_game_sdk/lib/x86_64/libdiscord_game_sdk.so")
+	endif()
+
+	target_include_directories(discord-rpc PUBLIC "${CMAKE_BINARY_DIR}/external/discord_game_sdk/cpp")
+endif()
+
+option(BUILD_EXTERNAL "Build external dependencies in /External" OFF)
+option(SKIP_GLSLANG_INSTALL "Skip installation" ON)
+option(ENABLE_SPVREMAPPER "Enables building of SPVRemapper" OFF)
+option(ENABLE_GLSLANG_BINARIES "Builds glslang and spirv-remap" OFF)
+option(ENABLE_HLSL "Enables HLSL input support" OFF)
+option(ENABLE_CTEST "Enables testing" OFF)
+add_subdirectory(glslang)
+
+option(SPIRV_CROSS_CLI "Build the CLI binary. Requires SPIRV_CROSS_STATIC." OFF)
+option(SPIRV_CROSS_ENABLE_TESTS "Enable SPIRV-Cross tests." OFF)
+option(SPIRV_CROSS_ENABLE_HLSL "Enable HLSL target support." OFF)
+option(SPIRV_CROSS_ENABLE_MSL "Enable MSL target support." OFF)
+option(SPIRV_CROSS_ENABLE_CPP "Enable C++ target support." OFF)
+option(SPIRV_CROSS_ENABLE_REFLECT "Enable JSON reflection target support." OFF)
+option(SPIRV_CROSS_ENABLE_C_API "Enable C API wrapper support in static library." OFF)
+option(SPIRV_CROSS_ENABLE_UTIL "Enable util module support." OFF)
+option(SPIRV_CROSS_SKIP_INSTALL "Skips installation targets." ON)
+add_subdirectory(SPIRV-Cross)
+
+add_library(dlmalloc STATIC "${CMAKE_CURRENT_SOURCE_DIR}/dlmalloc/dlmalloc.cc")
+target_include_directories(dlmalloc PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/dlmalloc")
+target_compile_definitions(dlmalloc PUBLIC ONLY_MSPACES=1)
+target_compile_definitions(dlmalloc PUBLIC USE_LOCK=0)
+
+add_subdirectory(pugixml)
+
+add_library(CLI11 INTERFACE)
+target_include_directories(CLI11 INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/cli11")
+
+add_library(vulkan INTERFACE)
+target_include_directories(vulkan INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/Vulkan-Headers/include")
+if(APPLE)
+	target_include_directories(vulkan INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/MoltenVK")
+elseif(ANDROID AND NOT (CMAKE_BUILD_TYPE STREQUAL "Release"))
+	# add validation layer
+	if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../android/prebuilt/${ANDROID_ABI}/libVkLayer_khronos_validation.so")
+		# download it if not already done
+		if(NOT EXISTS "${CMAKE_BINARY_DIR}/external/validation_layers.zip")
+			message(STATUS "Downloading validation layer...")
+			file(DOWNLOAD https://github.com/KhronosGroup/Vulkan-ValidationLayers/releases/download/sdk-1.3.250.0/android-binaries-1.3.250.0.zip
+				"${CMAKE_BINARY_DIR}/external/validation_layers.zip" SHOW_PROGRESS)
+		endif()
+
+		if(NOT EXISTS "${CMAKE_BINARY_DIR}/external/validation_layers")
+			file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/external/validation_layers")
+			execute_process(COMMAND ${CMAKE_COMMAND} -E tar xf "${CMAKE_BINARY_DIR}/external/validation_layers.zip"
+				WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/external/validation_layers")
+		endif()
+
+		file(COPY "${CMAKE_BINARY_DIR}/external/validation_layers/${ANDROID_ABI}" DESTINATION "${CMAKE_CURRENT_SOURCE_DIR}/../android/prebuilt")
+	endif()
+endif()
+
+add_library(vma INTERFACE)
+target_include_directories(vma INTERFACE
+	"${CMAKE_CURRENT_SOURCE_DIR}/VulkanMemoryAllocator-Hpp/include"
+	"${CMAKE_CURRENT_SOURCE_DIR}/VulkanMemoryAllocator-Hpp/VulkanMemoryAllocator/include")
+
+if(ANDROID)
+	set(USE_STATIC_ANDROID_FFMPEG ON)
+	# if (NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/../android/prebuilt/${ANDROID_ABI}/libavcodec.so")
+	# 	file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/ffmpeg/shared/android/${ANDROID_ABI}" DESTINATION "${CMAKE_CURRENT_SOURCE_DIR}/../android/prebuilt")
+	# endif()
+endif()
+add_subdirectory(ffmpeg)
+
+if(APPLE)
+ 	execute_process(
+ 		COMMAND brew --prefix openssl
+ 		RESULT_VARIABLE BREW_RESULT
+ 		OUTPUT_VARIABLE BREW_OPENSSL
+ 		OUTPUT_STRIP_TRAILING_WHITESPACE
+ 	)
+ 	if(BREW_RESULT EQUAL 0)
+ 		set(OPENSSL_ROOT_DIR "${BREW_OPENSSL}")
+		set(OPENSSL_USE_STATIC_LIBS TRUE)
+ 	else()
+		message(FATAL_ERROR "Cannot locate OpenSSL directory\nPlease run: brew install openssl")
+	endif()
+endif()
+
+
+
+find_package(OpenSSL QUIET)
+if(NOT OPENSSL_FOUND)
+	if(MSVC)
+		message("OpenSSL not found, using prebuilt version")
+
+		if(NOT EXISTS "${CMAKE_BINARY_DIR}/external/openssl.zip")
+			message(STATUS "Downloading openssl...")
+			file(DOWNLOAD https://firedaemon.com/download-firedaemon-openssl-3.1-zip
+				"${CMAKE_BINARY_DIR}/external/openssl.zip" SHOW_PROGRESS)
+		endif()
+
+		if(NOT EXISTS "${CMAKE_BINARY_DIR}/external/openssl")
+			file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/external/openssl")
+			execute_process(COMMAND ${CMAKE_COMMAND} -E tar xf "${CMAKE_BINARY_DIR}/external/openssl.zip"
+				WORKING_DIRECTORY "${CMAKE_BINARY_DIR}/external/openssl")
+		endif()
+
+		set(OPENSSL_ROOT_DIR "${CMAKE_BINARY_DIR}/external/openssl/openssl-3.1/x64")
+	endif()
+
+	find_package(OpenSSL REQUIRED)
+endif()
+
+message("OpenSSL include dir: ${OPENSSL_INCLUDE_DIR}")
+message("OpenSSL libraries: ${OPENSSL_LIBRARIES}")
+
+add_library(ssl INTERFACE)
+target_link_libraries(ssl INTERFACE OpenSSL::SSL)
+add_library(crypto INTERFACE)
+target_link_libraries(crypto INTERFACE OpenSSL::Crypto)
+
+# Package/license installation parser tools are frontend-only. The Core uses
+# the independent SFO parser target and does not require PSV package installers.
+if(VITA3K_BUILD_FRONTEND)
+    add_subdirectory(psvpfstools)
+endif()
+
+find_package(CURL QUIET)
+if(NOT CURL_FOUND)
+	message("System curl not found, compiling curl from source")
+	include(FetchContent)
+	option(HTTP_ONLY "disables all protocols except HTTP (This overrides all CURL_DISABLE_* options)" ON)
+	if(WIN32)
+		option(CURL_USE_SCHANNEL "Enable Windows native SSL/TLS" ON)
+	endif()
+	option(CURL_CA_FALLBACK "Set ON to use built-in CA store of TLS backend. Defaults to OFF" ON)
+	option(BUILD_CURL_EXE "Set to ON to build curl executable." OFF)
+	option(BUILD_SHARED_LIBS "Build shared libraries" OFF)
+	option(BUILD_STATIC_LIBS "Build static libraries" ON)
+	option(CURL_DISABLE_INSTALL "Set to ON to disable instalation targets" ON)
+	set(CURL_DISABLE_TESTS 1)
+	FetchContent_Declare(curl
+		GIT_REPOSITORY https://github.com/curl/curl.git
+		GIT_TAG        7ab9d43720bc34d9aa351c7ca683c1668ebf8335 # release 8.1.2
+	)
+	FetchContent_MakeAvailable(curl)
+else()
+	add_library(libcurl INTERFACE)
+	target_link_libraries(libcurl INTERFACE CURL::libcurl)
+endif()
+
+
+file(GLOB LIBATRAC9_SOURCES
+	LibAtrac9/C/src/*.c
+	LibAtrac9/C/src/*.h
+)
+add_library(libatrac9 STATIC ${LIBATRAC9_SOURCES})
+
+target_include_directories(libatrac9 PUBLIC LibAtrac9/C/src)
+
+option(BUILD_SHARED_LIBS "Build shared library" OFF)
+option(XXHASH_BUILD_XXHSUM "Build the xxhsum binary" OFF)
+option(XXH_X86DISPATCH_ALLOW_AVX "Allow building XXH3 with AVX even if it crashes on SSE2-Only CPUs" OFF)
+if((NOT APPLE) AND (ARCHITECTURE STREQUAL "x86_64"))
+	set(DISPATCH 1)
+endif()
+add_subdirectory(xxHash/cmake_unofficial EXCLUDE_FROM_ALL)
+if(XXH_X86DISPATCH_ALLOW_AVX)
+	target_compile_definitions(xxhash PRIVATE XXH_X86DISPATCH_ALLOW_AVX)
+endif()
+
+# Tracy is optional in Core-only builds. When enabled, its exact source is still
+# required and is checked by check_submodules_present() above.
+if(TRACY_ENABLE_ON_CORE_COMPONENTS)
+    option(TRACY_NO_FRAME_IMAGE "Disable Tracy frame image capture" ON)
+
+    add_library(tracy STATIC tracy/public/TracyClient.cpp)
+    target_include_directories(tracy SYSTEM PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/tracy/public>)
+    target_link_libraries(tracy PUBLIC ${CMAKE_DL_LIBS})
+
+    if(UNIX AND NOT ANDROID)
+        target_link_libraries(tracy PUBLIC pthread)
+    endif()
+
+    target_compile_definitions(tracy PUBLIC $<$<CONFIG:Debug,RelWithDebInfo>:TRACY_ON_DEMAND>)
+    target_compile_definitions(tracy PUBLIC TRACY_NO_SYSTEM_TRACING)
+    target_compile_definitions(tracy PUBLIC $<$<CONFIG:Debug,RelWithDebInfo>:TRACY_ENABLE>)
+endif()
+
+#
+# ----------------------------------------------------------------------------------------
+#
+# B. Enable Tracy on every target that links to it regardless of the
+# build configuration:
+#
+# target_compile_definitions(tracy PUBLIC TRACY_ENABLE)
+
+# Use XDG desktop portals on Linux
+set(NFD_PORTAL ON)
+
+if(VITA3K_BUILD_FRONTEND AND NOT ANDROID)
+    # Native file dialogs are a desktop frontend service, not an emulator-core dependency.
+    add_subdirectory(nativefiledialog-extended)
+    add_library(NFDe::NFDe ALIAS nfd)
+endif()

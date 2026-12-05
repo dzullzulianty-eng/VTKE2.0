@@ -1,0 +1,8 @@
+Vita3K Core Extraction — Phase 4 removed paths
+Compared with Vita3K-Core-Phase3.zip
+
+None.
+
+No source paths were deleted in Phase 4. The accidental motion -> host_dialog
+CMake dependency was removed from the target link graph; the host_dialog source
+files themselves remain intact for the original frontend build.

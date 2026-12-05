@@ -1,0 +1,34 @@
+path	url	commit	android_role	notes
+external/better-enums	https://github.com/aantron/better-enums	c35576bed0295689540b39873126129adfa0b4c8	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/boost	https://github.com/Vita3K/ext-boost	42df18332191f0efd4b160fb14227950c699e908	conditional	conditional: use Android vcpkg/system Boost if found; otherwise upstream custom Boost source may be required
+external/capstone	https://github.com/aquynh/capstone.git	097c04d9413c59a58b00d4d1c8d5dc0ac158ffaa	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/concurrentqueue	https://github.com/cameron314/concurrentqueue.git	6dd38b8a1dbaa7863aa907045f32308a56a6ff5d	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/cubeb	https://github.com/mozilla/cubeb.git	f9c118ddc050d15ffb3ac2babff06a833d0ac740	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/dirent	https://github.com/tronkko/dirent	39c1f1bc98ef3326237d03006f35d7dd44620e43	optional_or_frontend	optional: not required on Android
+external/dlmalloc	https://github.com/Vita3K/dlmalloc	e98f4ee160380d7c39dc1f04e7488bcf0770d391	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/dynarmic	https://github.com/Vita3K/dynarmic.git	d8b33e4311fbb41aac376cc8b644c47df03c1549	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/ffmpeg	https://github.com/Macdu/ffmpeg-core.git	e1ff6caa9129e349cb59b43c0e19af3757c0fbee	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/fmt	https://github.com/fmtlib/fmt.git	640e0c02d48e19076e976b395d919c815a27ae5d	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/glslang	https://github.com/KhronosGroup/glslang	76b52ebf77833908dc4c0dd6c70a9c357ac720bd	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/googletest	https://github.com/google/googletest	f8d7d77c06936315286eb55f8de22cd23c188571	optional_or_frontend	optional: tests disabled
+external/imgui	https://github.com/ocornut/imgui	c6e0284ac58b3f205c95365478888f7b53b077e2	optional_or_frontend	excluded: frontend disabled
+external/imgui_club	https://github.com/ocornut/imgui_club	ea49dd3c6803088d50b496e3fe981501543b7cbc	optional_or_frontend	excluded: frontend disabled
+external/libadrenotools	https://github.com/bylaws/libadrenotools.git	f4ce3c9618e7ecfcdd238b17dad9a0b888f5de90	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/LibAtrac9	https://github.com/Vita3K/LibAtrac9.git	82767fe38823c32536726ea798f392b0b49e66b9	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/libfat16	https://github.com/Vita3K/libfat16	14ec3073358544c70b77702ff6394f09ce349c59	optional_or_frontend	excluded: package frontend disabled
+external/nativefiledialog-extended	https://github.com/btzy/nativefiledialog-extended.git	800f58283fbc1f3950abd881357fb44c22f3f44e	optional_or_frontend	excluded: desktop file dialogs disabled
+external/printf	https://github.com/Vita3K/printf	c75def6db38f9978c55e8d27227858df911cd727	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/psvpfstools	https://github.com/Vita3K/psvpfstools.git	ab1aa9b36388843f6a9f8dc86b1746f1f2a7e557	optional_or_frontend	excluded: package frontend disabled
+external/pugixml	https://github.com/zeux/pugixml	a0e064336317c9347a91224112af9933598714e9	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/sdl	https://github.com/Macdu/sdl-Android.git	6dc7ea96e70a4cb4f3aa7dbc079af9c4616a8987	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/sdl2-cmake-scripts	https://github.com/tcbrindle/sdl2-cmake-scripts	e037fb54f32973343fada6a051d3a3f8adf3a4a0	optional_or_frontend	excluded: Android uses Android SDL submodule
+external/spdlog	https://github.com/gabime/spdlog	7e635fca68d014934b4af8a1cf874f63989352b7	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/SPIRV-Cross	https://github.com/KhronosGroup/SPIRV-Cross.git	bccaa94db814af33d8ef05c153e7c34d8bd4d685	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/stb	https://github.com/nothings/stb	5736b15f7ea0ffb08dd38af21067c314d6a3aae9	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/tracy	https://github.com/wolfpld/tracy.git	37aff70dfa50cf6307b3fee6074d627dc2929143	optional_or_frontend	optional: profiling disabled
+external/unicorn	https://github.com/Vita3K/unicorn	80a767105520abdf070abbb0f0b42bf79bdcb7d4	optional_or_frontend	optional: USE_UNICORN disabled
+external/vita-toolchain	https://github.com/vitasdk/vita-toolchain.git	bbb2c95d41cd4037df86529217387979745426b6	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/Vulkan-Headers	https://github.com/KhronosGroup/Vulkan-Headers.git	450ead13e1064584da027d91192bd7bfb724640f	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/VulkanMemoryAllocator-Hpp	https://github.com/Macdu/VulkanMemoryAllocator-Hpp	f2bf7d00fe8e23eb1ce11b4a7d2c4869432a85df	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/xxHash	https://github.com/Cyan4973/xxHash	bbb27a5efb85b92a0486cf361a8635715a53f6ba	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)
+external/yaml-cpp	https://github.com/jbeder/yaml-cpp	f7320141120f720aecc4c32be25586e7da9eb978	required_android_core	required by Android Core-only target graph (based on Phase 4 dependency audit)

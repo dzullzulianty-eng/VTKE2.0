@@ -1,0 +1,15 @@
+Modified:
+vita3k/modules/SceCommonDialog/SceCommonDialog.cpp
+vita3k/modules/SceIme/SceIme.cpp
+vita3k/modules/CMakeLists.txt
+vita3k/gui/include/gui/functions.h
+vita3k/gui/src/ime.cpp
+vita3k/gui/src/settings.cpp
+
+Removed:
+vita3k/ime/include/ime/functions.h
+
+Added:
+tools/check-core-module-ui-deps.py
+PHASE2_CORE_SEPARATION.md
+PHASE2_CHANGED_PATHS.txt

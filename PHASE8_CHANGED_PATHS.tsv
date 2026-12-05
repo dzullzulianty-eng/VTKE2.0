@@ -1,0 +1,5 @@
+android/src/main/java/org/vita3k/emulator/MainActivity.java	Add four-step first-run wizard; persist setup completion; firmware gating; rotation-safe progress
+android/src/main/java/org/vita3k/emulator/VitaConfigBridge.java	Expose Vulkan support check for first-run settings UI
+android/src/main/res/drawable-nodpi/setup_background.webp	Add dedicated navy/electric-blue onboarding background
+android/build.gradle	Bump Android app versionCode/versionName to 13 / 0.2.0-13
+README_PHASE8_FIRST_RUN_WIZARD.md	Document wizard flow, native integration, limitations, and validation

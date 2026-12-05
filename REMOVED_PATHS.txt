@@ -1,0 +1,9 @@
+.github/
+_readme/
+_building/
+docs/
+appimage/
+format.bat
+format.sh
+gen-linux.sh
+gen-windows.bat

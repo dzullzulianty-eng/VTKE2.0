@@ -1,0 +1,109 @@
+Vita3K Phase 4 — Required source dependencies
+================================================
+
+IMPORTANT
+---------
+The supplied source ZIP contains empty Git-submodule directories. The lists
+below describe source trees that CMake needs for a Core-only configuration.
+They are not a claim that these sources were downloaded, built, or validated.
+
+A. Observed missing source directories in the tested Linux/desktop Core-only
+   configure (21 paths)
+
+external/better-enums
+external/capstone
+external/dlmalloc
+external/ffmpeg
+external/glslang
+external/printf
+external/pugixml
+external/sdl2-cmake-scripts
+external/spdlog
+external/SPIRV-Cross
+external/stb
+external/vita-toolchain
+external/VulkanMemoryAllocator-Hpp
+external/Vulkan-Headers
+external/yaml-cpp
+external/xxHash
+external/dynarmic
+external/fmt
+external/LibAtrac9
+external/cubeb
+external/concurrentqueue
+
+These paths were printed by the real CMake configure attempt using:
+  VITA3K_BUILD_FRONTEND=OFF
+  VITA3K_BUILD_TESTS=OFF
+  VITA3K_BUILD_TOOLS=OFF
+  TRACY_ENABLE_ON_CORE_COMPONENTS=OFF
+  USE_LTO=NEVER
+
+B. Android ARM64 platform-specific dependency delta (derived from the current
+   CMake platform gates; not verified by a complete Android configure)
+
+The Android Core-only graph also requires:
+
+external/sdl
+external/libadrenotools
+
+The desktop-only path external/sdl2-cmake-scripts is skipped on Android.
+The common dependency paths from section A, excluding that desktop-only path,
+remain required by the current CMake configuration. This gives 22 paths in the
+expected Android source-dependency set: 20 common paths plus the two Android
+paths listed above.
+
+C. Boost and Android vcpkg dependencies
+
+The Android build guide in building.md lists these vcpkg packages for the
+arm64-android triplet:
+
+boost-system:arm64-android
+boost-filesystem:arm64-android
+boost-program-options:arm64-android
+boost-icl:arm64-android
+boost-variant:arm64-android
+openssl:arm64-android
+zlib:arm64-android
+
+Boost is resolved before external/CMakeLists.txt checks submodules. If a
+suitable Boost distribution is found through the toolchain/vcpkg, the
+external/boost source submodule is optional. If not, the project's custom Boost
+fallback may need its matching source tree and build prerequisites.
+
+D. Submodules intentionally optional in Core-only mode
+
+Depending on platform and options, the following are not required for the
+frontend-disabled build:
+
+external/imgui
+external/imgui_club
+external/libfat16
+external/psvpfstools
+external/nativefiledialog-extended
+external/googletest              (tests disabled or Android)
+external/unicorn                 (USE_UNICORN is OFF in this project config)
+external/tracy                   (profiling explicitly disabled)
+external/dirent                  (non-Windows)
+external/sdl                     (non-Android only)
+external/sdl2-cmake-scripts       (Android only)
+external/libadrenotools           (non-Android only)
+external/boost                   (only when Boost_FOUND is true)
+
+E. How to obtain real submodule contents
+
+This output ZIP has no Git object database. Running `git submodule update` from
+an extracted ZIP will not work unless the source is first placed in a valid Git
+checkout. Preferred approach: check out the matching Vita3K Android source
+revision from its original Git repository, then run:
+
+  git submodule update --init --recursive
+
+Do not mix arbitrary latest submodule revisions with this source snapshot.
+The source and every submodule should come from the same upstream revision.
+
+F. Scope of this list
+
+This is a dependency inventory for the current CMake build graph. It does not
+include SDK/system packages detected from the host, Android NDK, vcpkg itself,
+Gradle/Android SDK components, or device-specific runtime assets.

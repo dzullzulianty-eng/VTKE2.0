@@ -1,0 +1,17 @@
+<resources>
+    <style name="AppTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#168BFF</item>
+        <item name="android:windowBackground">#050B22</item>
+    </style>
+
+    <style name="DashboardTheme" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#168BFF</item>
+        <item name="android:windowBackground">#050B22</item>
+        <item name="android:statusBarColor">#050B22</item>
+        <item name="android:navigationBarColor">#050B22</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>

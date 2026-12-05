@@ -1,0 +1,23 @@
+Phase 7 key additions/changes:
+- README_PHASE7_ANDROID.md
+- PHASE7_VALIDATION.md
+- PHASE7_MISSING_DEPENDENCIES.txt
+- PHASE7_CHANGED_PATHS.txt
+- tools/build-phase7-android.sh
+- tools/prepare-android-vcpkg.sh
+- tools/fetch-android-dependencies.py
+- tools/prepare-phase5-android-deps.sh
+- tools/check-phase6-android-execution.py
+- android/src/main/java/org/vita3k/emulator/MainActivity.java
+- android/src/main/java/org/vita3k/emulator/Emulator.java
+- android/src/main/java/org/vita3k/emulator/SettingsDialog.java
+- android/src/main/java/org/vita3k/emulator/VitaConfigBridge.java
+- android/build.gradle
+- vita3k/main.cpp
+- vita3k/packages/include/packages/functions.h
+- vita3k/packages/src/pup.cpp
+- vita3k/packages/src/pkg.cpp
+- vita3k/gui/src/firmware_install_dialog.cpp
+- UPSTREAM_REVISION.txt
+- android/src/main/AndroidManifest.xml
+- README.md

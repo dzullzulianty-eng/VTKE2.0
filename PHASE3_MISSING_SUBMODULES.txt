@@ -1,0 +1,37 @@
+# Empty Git submodule directories in the supplied ZIP
+
+Declared in .gitmodules: 33
+Empty in this extracted source archive:
+- external/better-enums
+- external/boost
+- external/capstone
+- external/dirent
+- external/dlmalloc
+- external/ffmpeg
+- external/glslang
+- external/googletest
+- external/imgui
+- external/imgui_club
+- external/libfat16
+- external/printf
+- external/pugixml
+- external/sdl
+- external/sdl2-cmake-scripts
+- external/spdlog
+- external/SPIRV-Cross
+- external/stb
+- external/vita-toolchain
+- external/VulkanMemoryAllocator-Hpp
+- external/Vulkan-Headers
+- external/yaml-cpp
+- external/psvpfstools
+- external/xxHash
+- external/dynarmic
+- external/fmt
+- external/LibAtrac9
+- external/tracy
+- external/nativefiledialog-extended
+- external/unicorn
+- external/libadrenotools
+- external/cubeb
+- external/concurrentqueue

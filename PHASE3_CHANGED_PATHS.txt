@@ -1,0 +1,57 @@
+# Phase 3 file change inventory
+
+Compared with the Phase 2 extraction tree. Paths are relative to the repository root.
+Build scratch directories and Python cache directories are excluded.
+
+Added: 17
+  + PHASE3_AUDIT_REPORT.md
+  + PHASE3_BUILDING.md
+  + PHASE3_CHANGED_PATHS.txt
+  + PHASE3_CORE_SEPARATION.md
+  + PHASE3_MISSING_SUBMODULES.txt
+  + PHASE3_REMOVED_DEPENDENCIES.txt
+  + PHASE3_VALIDATION.md
+  + README_PHASE3.md
+  + tools/check-phase3-core-boundary.py
+  + tools/check-phase3-language-resources.py
+  + vita3k/compat/include/compat/types.h
+  + vita3k/guest_lang/CMakeLists.txt
+  + vita3k/guest_lang/include/guest_lang/functions.h
+  + vita3k/guest_lang/include/guest_lang/state.h
+  + vita3k/guest_lang/src/guest_lang.cpp
+  + vita3k/ime/include/ime/language.h
+  + vita3k/sfo/CMakeLists.txt
+
+Modified: 28
+  M EXTRACTION_README.md
+  M SOURCE_MANIFEST.tsv
+  M vita3k/CMakeLists.txt
+  M vita3k/compat/CMakeLists.txt
+  M vita3k/compat/include/compat/functions.h
+  M vita3k/compat/include/compat/state.h
+  M vita3k/compat/src/compat.cpp
+  M vita3k/dialog/CMakeLists.txt
+  M vita3k/dialog/include/dialog/state.h
+  M vita3k/emuenv/CMakeLists.txt
+  M vita3k/gui/include/gui/state.h
+  M vita3k/gui/src/app_context_menu.cpp
+  M vita3k/gui/src/common_dialog.cpp
+  M vita3k/gui/src/home_screen.cpp
+  M vita3k/ime/CMakeLists.txt
+  M vita3k/ime/include/ime/state.h
+  M vita3k/ime/include/ime/types.h
+  M vita3k/lang/CMakeLists.txt
+  M vita3k/lang/include/lang/state.h
+  M vita3k/lang/src/lang.cpp
+  M vita3k/modules/CMakeLists.txt
+  M vita3k/modules/SceCommonDialog/SceCommonDialog.cpp
+  M vita3k/modules/SceDisplay/SceDisplay.cpp
+  M vita3k/modules/SceDriverUser/SceAppMgrUser.cpp
+  M vita3k/modules/SceKernelThreadMgr/SceThreadmgr.cpp
+  M vita3k/modules/SceLibKernel/SceLibKernel.cpp
+  M vita3k/packages/CMakeLists.txt
+  M vita3k/packages/src/sfo.cpp
+
+Removed: 0
+
+Phase 3 files excluding this change list and the self-excluding checksum manifest: 873

@@ -1,0 +1,29 @@
+Vita3K Core Extraction — Phase 4 change inventory
+Compared with: Vita3K-Core-Phase3.zip
+
+Added: 8
+  PHASE4_CORE_BUILD_MODE.md
+  PHASE4_CORE_SCOPE.md
+  PHASE4_REQUIRED_CORE_SUBMODULES.txt
+  PHASE4_VALIDATION.md
+  README_PHASE4.md
+  PHASE4_CHANGED_PATHS.txt
+  PHASE4_REMOVED_PATHS.txt
+  tools/check-phase4-core-build-mode.py
+
+Modified: 9
+  CMakeLists.txt
+  EXTRACTION_README.md
+  SOURCE_MANIFEST.tsv
+  external/CMakeLists.txt
+  vita3k/CMakeLists.txt
+  vita3k/mem/CMakeLists.txt
+  vita3k/module/CMakeLists.txt
+  vita3k/motion/CMakeLists.txt
+  vita3k/shader/CMakeLists.txt
+
+Removed: 0
+
+Core implementation source files were not intentionally deleted in Phase 4.
+The main changes are CMake build-mode boundaries, optional dependency guards,
+static validation and build/dependency documentation.
