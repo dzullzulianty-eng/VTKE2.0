@@ -113,27 +113,27 @@ static void present_compat_update_result(GuiState &gui, const compat::UpdateResu
         || result.message == UpdateMessage::LoadFailed;
 
     message.function = SPDLOG_FUNCTION;
-    message.title = lang[is_error ? "error" : "information"];
+    message.title = lang.at(is_error ? "error" : "information");
     message.level = is_error ? spdlog::level::err : spdlog::level::info;
 
     switch (result.message) {
     case UpdateMessage::CheckFailed:
-        message.msg = lang["get_failed"];
+        message.msg = lang.at("get_failed");
         break;
     case UpdateMessage::DownloadFailed:
-        message.msg = fmt::format(fmt::runtime(lang["download_failed"].c_str()), result.updated_at);
+        message.msg = fmt::format(fmt::runtime(lang.at("download_failed").c_str()), result.updated_at);
         break;
     case UpdateMessage::LoadFailed:
-        message.msg = fmt::format(fmt::runtime(lang["load_failed"].c_str()), result.updated_at);
+        message.msg = fmt::format(fmt::runtime(lang.at("load_failed").c_str()), result.updated_at);
         break;
     case UpdateMessage::NewAppsListed:
-        message.msg = fmt::format(fmt::runtime(lang["new_app_listed"].c_str()), result.previous_updated_at, result.updated_at, result.issue_count_delta, result.app_count);
+        message.msg = fmt::format(fmt::runtime(lang.at("new_app_listed").c_str()), result.previous_updated_at, result.updated_at, result.issue_count_delta, result.app_count);
         break;
     case UpdateMessage::AppsListed:
-        message.msg = fmt::format(fmt::runtime(lang["app_listed"].c_str()), result.previous_updated_at, result.updated_at, result.app_count);
+        message.msg = fmt::format(fmt::runtime(lang.at("app_listed").c_str()), result.previous_updated_at, result.updated_at, result.app_count);
         break;
     case UpdateMessage::DatabaseDownloaded:
-        message.msg = fmt::format(fmt::runtime(lang["download_app_listed"].c_str()), result.updated_at, result.app_count);
+        message.msg = fmt::format(fmt::runtime(lang.at("download_app_listed").c_str()), result.updated_at, result.app_count);
         break;
     case UpdateMessage::None:
         break;
