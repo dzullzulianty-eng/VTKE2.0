@@ -192,14 +192,20 @@ static bool extract_pup_files(const fs::path &pup, const fs::path &output, std::
             filename = PUP_TYPES.at(filetype);
         } else {
             if (length < HEADER_LENGTH) {
-                return fail(fmt::format("Entri PUP nomor {} tidak dikenal dan terlalu pendek untuk identifikasi.", x));
+                // Some valid PUP records are short auxiliary payloads rather than
+                // SCE SELF packages. Preserve them, but do not label them ".pkg":
+                // decrypt_pup_packages() only processes actual package files.
+                filename = fmt::format("aux-entry-{:02}-0x{:X}.bin", x, filetype);
+                LOG_WARN("Preserving short auxiliary PUP entry {} (type 0x{:X}, {} bytes)",
+                    x, filetype, length);
+            } else {
+                char sce_header[HEADER_LENGTH];
+                if (fseek(infile, static_cast<long>(offset), SEEK_SET) != 0
+                        || fread(sce_header, 1, sizeof(sce_header), infile) != sizeof(sce_header)) {
+                    return fail(fmt::format("Header SCE pada entri PUP nomor {} tidak dapat dibaca.", x));
+                }
+                filename = make_filename(reinterpret_cast<unsigned char *>(sce_header), filetype);
             }
-            char sce_header[HEADER_LENGTH];
-            if (fseek(infile, static_cast<long>(offset), SEEK_SET) != 0
-                    || fread(sce_header, 1, sizeof(sce_header), infile) != sizeof(sce_header)) {
-                return fail(fmt::format("Header SCE pada entri PUP nomor {} tidak dapat dibaca.", x));
-            }
-            filename = make_filename(reinterpret_cast<unsigned char *>(sce_header), filetype);
         }
 
         fs::ofstream outfile(output / filename, std::ios::binary | std::ios::trunc);
