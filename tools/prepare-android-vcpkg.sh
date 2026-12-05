@@ -21,12 +21,13 @@ if [[ ! -x "$VCPKG_ROOT/vcpkg" ]]; then
     fi
 fi
 
-# Vita3K includes Boost.Algorithm and Boost.Variant headers directly in
-# addition to the filesystem/system libraries. Installing only the latter
-# does not guarantee those header-only modules are present in the triplet.
+# Vita3K/Dynarmic include several header-only Boost modules directly.
+# These modules are split into separate vcpkg ports, so installing only
+# Boost.Filesystem/System does not provide every required header.
 "$VCPKG_ROOT/vcpkg" install \
     boost-algorithm \
     boost-filesystem \
+    boost-icl \
     boost-system \
     boost-variant \
     openssl \
@@ -36,6 +37,7 @@ fi
 BOOST_INCLUDE="$VCPKG_ROOT/installed/$TRIPLET/include"
 for required_header in \
     boost/algorithm/string.hpp \
+    boost/icl/interval_map.hpp \
     boost/variant.hpp; do
     if [[ ! -f "$BOOST_INCLUDE/$required_header" ]]; then
         echo "ERROR: Required Boost header was not installed: $BOOST_INCLUDE/$required_header" >&2
