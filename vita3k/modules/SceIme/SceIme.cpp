@@ -18,6 +18,7 @@
 #include <module/module.h>
 
 #include <ime/types.h>
+#include <ime/state.h>
 #include <kernel/state.h>
 
 #include <util/lock_and_find.h>
