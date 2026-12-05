@@ -10,7 +10,8 @@ android {
 
 	defaultConfig {
 		applicationId "org.vita3k.emulator"
-		minSdk 24
+		// Boost Filesystem (getrandom) and OpenSSL/cURL (sendto FORTIFY) require API 28.
+		minSdk 28
 		targetSdk 34
 		versionCode 13
 		versionName "0.2.0-13"
