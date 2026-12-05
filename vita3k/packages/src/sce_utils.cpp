@@ -29,6 +29,7 @@
 #include <self.h>
 
 #include <fstream>
+#include <limits>
 
 // Credits to TeamMolecule for their original work on this https://github.com/TeamMolecule/sceutils
 
@@ -674,23 +675,25 @@ void extract_fat(const fs::path &partition_path, const std::string &partition, c
 }
 
 std::string decompress_segments(const std::vector<uint8_t> &decrypted_data, const uint64_t &size) {
-    mz_stream stream;
-    stream.zalloc = Z_NULL;
-    stream.zfree = Z_NULL;
-    stream.opaque = Z_NULL;
-    stream.avail_in = 0;
-    stream.next_in = Z_NULL;
+    mz_stream stream{};
+    if (size == 0 || size > decrypted_data.size()
+            || size > std::numeric_limits<decltype(stream.avail_in)>::max()) {
+        LOG_ERROR("Invalid compressed segment size: {}", size);
+        return "";
+    }
+
     if (mz_inflateInit(&stream) != MZ_OK) {
         LOG_ERROR("inflateInit failed while decompressing");
         return "";
     }
 
-    const std::string compressed_data((char *)&decrypted_data[0], size);
-    stream.next_in = (const Bytef *)compressed_data.data();
-    stream.avail_in = compressed_data.size();
+    // Feed the decrypted input directly to miniz instead of copying the entire
+    // segment into another std::string. Firmware PUP segments can be large.
+    stream.next_in = reinterpret_cast<const Bytef *>(decrypted_data.data());
+    stream.avail_in = static_cast<decltype(stream.avail_in)>(size);
 
-    int ret = 0;
-    char outbuffer[4096];
+    int ret = MZ_OK;
+    char outbuffer[64 * 1024];
     std::string decompressed_data;
 
     do {
@@ -698,16 +701,23 @@ std::string decompress_segments(const std::vector<uint8_t> &decrypted_data, cons
         stream.avail_out = sizeof(outbuffer);
 
         ret = mz_inflate(&stream, 0);
+        const size_t produced = sizeof(outbuffer) - stream.avail_out;
+        if (produced > 0)
+            decompressed_data.append(outbuffer, produced);
 
-        if (decompressed_data.size() < stream.total_out) {
-            decompressed_data.append(outbuffer, stream.total_out - decompressed_data.size());
+        if (ret != MZ_OK && ret != MZ_STREAM_END)
+            break;
+        if (ret == MZ_OK && produced == 0 && stream.avail_in == 0) {
+            ret = MZ_BUF_ERROR;
+            break;
         }
-    } while (ret == MZ_OK);
+    } while (ret != MZ_STREAM_END);
 
     mz_inflateEnd(&stream);
 
     if (ret != MZ_STREAM_END) {
-        LOG_ERROR("Exception during zlib decompression: ({}) {}", ret, stream.msg);
+        LOG_ERROR("Exception during zlib decompression: ({}) {}", ret,
+            stream.msg == nullptr ? "unknown error" : stream.msg);
         return "";
     }
     return decompressed_data;

@@ -34,6 +34,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <limits>
 #include <vector>
 
 // Credits to TeamMolecule for their original work on this https://github.com/TeamMolecule/sceutils
@@ -237,85 +238,219 @@ static bool extract_pup_files(const fs::path &pup, const fs::path &output) {
     return true;
 }
 
-static void decrypt_segments(std::ifstream &infile, const fs::path &outdir, const fs::path &filename, KeyStore &SCE_KEYS) {
-    char sceheaderbuffer[SceHeader::Size];
+static bool decrypt_segments(std::ifstream &infile, const fs::path &outdir, const fs::path &filename, KeyStore &SCE_KEYS) {
+    if (!infile.is_open()) {
+        LOG_ERROR("Unable to open extracted firmware package: {}", filename);
+        return false;
+    }
+
+    char sceheaderbuffer[SceHeader::Size]{};
     infile.read(sceheaderbuffer, SceHeader::Size);
-    const SceHeader sce_hdr = SceHeader(sceheaderbuffer);
+    if (infile.gcount() != static_cast<std::streamsize>(SceHeader::Size)) {
+        LOG_ERROR("Unable to read SCE header from firmware package: {}", filename);
+        return false;
+    }
 
-    const auto sysver = std::get<0>(get_key_type(infile, sce_hdr));
-    const SelfType selftype = std::get<1>(get_key_type(infile, sce_hdr));
+    const SceHeader sce_hdr(sceheaderbuffer);
+    const auto [sysver, selftype] = get_key_type(infile, sce_hdr);
 
-    EVP_CIPHER_CTX *cipher_ctx = EVP_CIPHER_CTX_new();
-    EVP_CIPHER *cipher = EVP_CIPHER_fetch(nullptr, "AES-128-CTR", nullptr);
-    int dec_len = 0;
+    std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)> cipher_ctx(
+        EVP_CIPHER_CTX_new(), EVP_CIPHER_CTX_free);
+    std::unique_ptr<EVP_CIPHER, decltype(&EVP_CIPHER_free)> cipher(
+        EVP_CIPHER_fetch(nullptr, "AES-128-CTR", nullptr), EVP_CIPHER_free);
+    if (!cipher_ctx || !cipher) {
+        LOG_ERROR("Unable to initialize AES-128-CTR for firmware package: {}", filename);
+        return false;
+    }
 
     const auto scesegs = get_segments(infile, sce_hdr, SCE_KEYS, sysver, selftype);
-    for (const auto &sceseg : scesegs) {
-        fs::ofstream outfile(outdir / fs_utils::path_concat(filename, ".seg02"), std::ios::binary);
-        infile.seekg(sceseg.offset);
-        std::vector<unsigned char> encrypted_data(sceseg.size);
-        infile.read((char *)&encrypted_data[0], sceseg.size);
+    if (scesegs.empty()) {
+        LOG_ERROR("Firmware package contains no decryptable segments: {}", filename);
+        return false;
+    }
 
-        std::vector<unsigned char> decrypted_data(sceseg.size);
-        EVP_DecryptInit_ex(cipher_ctx, cipher, nullptr, reinterpret_cast<const unsigned char *>(sceseg.key.c_str()), reinterpret_cast<const unsigned char *>(sceseg.iv.c_str()));
-        EVP_CIPHER_CTX_set_padding(cipher_ctx, 0);
-        EVP_DecryptUpdate(cipher_ctx, decrypted_data.data(), &dec_len, encrypted_data.data(), sceseg.size);
-        EVP_DecryptFinal_ex(cipher_ctx, decrypted_data.data() + dec_len, &dec_len);
+    infile.clear();
+    infile.seekg(0, std::ios::end);
+    const std::streamoff end_position = infile.tellg();
+    if (end_position < 0) {
+        LOG_ERROR("Unable to determine firmware package size: {}", filename);
+        return false;
+    }
+    const uint64_t input_size = static_cast<uint64_t>(end_position);
+
+    // Open the output exactly once. Reopening it for every SCE segment with
+    // ios::out would truncate earlier segments and corrupt the combined image.
+    const fs::path output_path = outdir / fs_utils::path_concat(filename, ".seg02");
+    fs::ofstream outfile(output_path, std::ios::binary | std::ios::trunc);
+    if (!outfile.is_open()) {
+        LOG_ERROR("Unable to create decrypted firmware segment file: {}", output_path);
+        return false;
+    }
+
+    for (const auto &sceseg : scesegs) {
+        if (sceseg.size == 0
+                || sceseg.size > static_cast<uint64_t>(std::numeric_limits<int>::max())
+                || sceseg.size > static_cast<uint64_t>(std::numeric_limits<size_t>::max())
+                || sceseg.offset > input_size
+                || sceseg.size > input_size - sceseg.offset) {
+            LOG_ERROR("Invalid firmware segment bounds in {} (offset {}, size {})",
+                filename, sceseg.offset, sceseg.size);
+            return false;
+        }
+
+        std::vector<unsigned char> segment(static_cast<size_t>(sceseg.size));
+        infile.clear();
+        infile.seekg(static_cast<std::streamoff>(sceseg.offset), std::ios::beg);
+        if (!infile) {
+            LOG_ERROR("Unable to seek to firmware segment in {}", filename);
+            return false;
+        }
+        infile.read(reinterpret_cast<char *>(segment.data()), static_cast<std::streamsize>(segment.size()));
+        if (infile.gcount() != static_cast<std::streamsize>(segment.size())) {
+            LOG_ERROR("Unable to read complete firmware segment from {}", filename);
+            return false;
+        }
+
+        int decrypted_length = 0;
+        int final_length = 0;
+        if (EVP_DecryptInit_ex(cipher_ctx.get(), cipher.get(), nullptr,
+                reinterpret_cast<const unsigned char *>(sceseg.key.c_str()),
+                reinterpret_cast<const unsigned char *>(sceseg.iv.c_str())) != 1
+                || EVP_CIPHER_CTX_set_padding(cipher_ctx.get(), 0) != 1
+                // AES-CTR supports in-place decryption; one buffer avoids holding
+                // a second full-size copy of each firmware segment in RAM.
+                || EVP_DecryptUpdate(cipher_ctx.get(), segment.data(), &decrypted_length,
+                    segment.data(), static_cast<int>(segment.size())) != 1
+                || EVP_DecryptFinal_ex(cipher_ctx.get(), segment.data() + decrypted_length, &final_length) != 1) {
+            LOG_ERROR("Unable to decrypt firmware segment in {}", filename);
+            return false;
+        }
+
+        const size_t output_length = static_cast<size_t>(decrypted_length + final_length);
+        if (output_length > segment.size()) {
+            LOG_ERROR("Decrypted firmware segment size is invalid in {}", filename);
+            return false;
+        }
 
         if (sceseg.compressed) {
-            const std::string decompressed_data = decompress_segments(decrypted_data, sceseg.size);
-            outfile.write(decompressed_data.c_str(), decompressed_data.size());
+            const std::string decompressed_data = decompress_segments(segment, output_length);
+            if (decompressed_data.empty()) {
+                LOG_ERROR("Unable to decompress firmware segment in {}", filename);
+                return false;
+            }
+            outfile.write(decompressed_data.data(), static_cast<std::streamsize>(decompressed_data.size()));
         } else {
-            outfile.write((char *)&decrypted_data[0], sceseg.size);
+            outfile.write(reinterpret_cast<const char *>(segment.data()),
+                static_cast<std::streamsize>(output_length));
         }
-        outfile.close();
-    }
 
-    EVP_CIPHER_CTX_free(cipher_ctx);
-    EVP_CIPHER_free(cipher);
-};
-
-static void join_files(const fs::path &path, const std::string &filename, const fs::path &output) {
-    std::vector<fs::path> files;
-
-    for (auto &p : fs::directory_iterator(path)) {
-        if (p.path().filename().string().substr(0, 4) == filename) {
-            files.push_back(p.path());
+        if (!outfile) {
+            LOG_ERROR("Failed writing decrypted firmware segment to {}", output_path);
+            return false;
         }
     }
 
-    std::sort(files.begin(), files.end());
-
-    fs::ofstream fileout(output, std::ios::binary);
-    for (const auto &file : files) {
-        fs::ifstream filein(file, std::ios::binary);
-        std::vector<char> buffer(fs::file_size(file));
-        filein.read(&buffer[0], fs::file_size(file));
-        fileout.write(&buffer[0], fs::file_size(file));
-        filein.close();
-        fs::remove(file);
+    outfile.close();
+    if (!outfile) {
+        LOG_ERROR("Failed to close decrypted firmware segment file: {}", output_path);
+        return false;
     }
-    fileout.close();
+    return true;
 }
 
-static void decrypt_pup_packages(const fs::path &src, const fs::path &dest, KeyStore &SCE_KEYS) {
+static bool join_files(const fs::path &path, const std::string &filename, const fs::path &output) {
+    std::vector<fs::path> files;
+    for (const auto &entry : fs::directory_iterator(path)) {
+        const std::string entry_name = entry.path().filename().string();
+        if (entry_name.size() >= filename.size() && entry_name.compare(0, filename.size(), filename) == 0)
+            files.push_back(entry.path());
+    }
+    std::sort(files.begin(), files.end());
+
+    fs::ofstream fileout(output, std::ios::binary | std::ios::trunc);
+    if (!fileout.is_open()) {
+        LOG_ERROR("Unable to create combined firmware image: {}", output);
+        return false;
+    }
+
+    std::array<char, 1024 * 1024> buffer{};
+    for (const auto &source : files) {
+        fs::ifstream filein(source, std::ios::binary);
+        if (!filein.is_open()) {
+            LOG_ERROR("Unable to open decrypted firmware segment: {}", source);
+            return false;
+        }
+
+        while (filein) {
+            filein.read(buffer.data(), static_cast<std::streamsize>(buffer.size()));
+            const std::streamsize bytes_read = filein.gcount();
+            if (bytes_read > 0) {
+                fileout.write(buffer.data(), bytes_read);
+                if (!fileout) {
+                    LOG_ERROR("Failed appending firmware segment {} to {}", source, output);
+                    return false;
+                }
+            }
+        }
+        if (!filein.eof()) {
+            LOG_ERROR("Failed reading decrypted firmware segment: {}", source);
+            return false;
+        }
+
+        filein.close();
+        if (!filein) {
+            LOG_ERROR("Failed closing decrypted firmware segment: {}", source);
+            return false;
+        }
+        std::error_code remove_error;
+        fs::remove(source, remove_error);
+        if (remove_error) {
+            LOG_WARN("Unable to remove temporary firmware segment {}: {}", source, remove_error.message());
+        }
+    }
+
+    fileout.close();
+    if (!fileout) {
+        LOG_ERROR("Failed closing combined firmware image: {}", output);
+        return false;
+    }
+    return !files.empty();
+}
+
+static bool decrypt_pup_packages(const fs::path &src, const fs::path &dest, KeyStore &SCE_KEYS) {
     std::vector<fs::path> pkgfiles;
 
-    for (const auto &p : fs::directory_iterator(src)) {
-        if (p.path().filename().extension().string() == ".pkg")
-            pkgfiles.push_back(p.path().filename());
+    for (const auto &entry : fs::directory_iterator(src)) {
+        if (entry.path().extension() == ".pkg")
+            pkgfiles.push_back(entry.path());
+    }
+    std::sort(pkgfiles.begin(), pkgfiles.end());
+
+    if (pkgfiles.empty()) {
+        LOG_ERROR("Firmware update contains no package files");
+        return false;
     }
 
-    for (const auto &filename : pkgfiles) {
-        const fs::path &filepath = src / filename;
+    for (const auto &filepath : pkgfiles) {
         fs::ifstream infile(filepath, std::ios::binary);
-        decrypt_segments(infile, dest, filename, SCE_KEYS);
-        infile.close();
+        if (!infile.is_open() || !decrypt_segments(infile, dest, filepath.filename(), SCE_KEYS)) {
+            LOG_ERROR("Failed to decrypt firmware package: {}", filepath);
+            return false;
+        }
     }
 
-    join_files(dest, "os0-", dest / "os0.img");
-    join_files(dest, "vs0-", dest / "vs0.img");
-    join_files(dest, "sa0-", dest / "sa0.img");
+    if (!join_files(dest, "os0-", dest / "os0.img"))
+        return false;
+    if (!join_files(dest, "vs0-", dest / "vs0.img"))
+        return false;
+    // sa0 is optional in some firmware packages.
+    const bool has_sa0 = std::any_of(pkgfiles.begin(), pkgfiles.end(), [](const fs::path &path) {
+        return path.filename().string().rfind("sa0-", 0) == 0;
+    });
+    if (has_sa0 && !join_files(dest, "sa0-", dest / "sa0.img"))
+        return false;
+
+    return true;
 }
 
 bool install_pup(const fs::path &pref_path, const fs::path &pup_path, const std::function<void(uint32_t)> &progress_callback) {
@@ -352,7 +487,10 @@ bool install_pup(const fs::path &pref_path, const fs::path &pup_path, const std:
         KeyStore SCE_KEYS;
         register_keys(SCE_KEYS, 0);
         report_progress(30);
-        decrypt_pup_packages(pup_dest, pup_dec, SCE_KEYS);
+        if (!decrypt_pup_packages(pup_dest, pup_dec, SCE_KEYS)) {
+            fs::remove_all(pup_dec_root);
+            return false;
+        }
         report_progress(65);
 
         const auto has_image = [&](const std::string &name) {
