@@ -39,7 +39,7 @@
 
 // Credits to TeamMolecule for their original work on this https://github.com/TeamMolecule/sceutils
 
-static const std::map<int, std::string> PUP_TYPES = {
+static const std::map<uint64_t, std::string> PUP_TYPES = {
     { 0x100, "version.txt" },
     { 0x101, "license.xml" },
     { 0x200, "psp2swu.self" },
@@ -81,36 +81,29 @@ static const char *FSTYPE[] = {
     "psp_emulist",
 };
 
-static std::string make_filename(unsigned char *hdr, int64_t filetype, uint32_t entry_index) {
-    uint32_t magic = 0;
-    uint32_t version = 0;
-    uint32_t flags = 0;
-    uint32_t moffs = 0;
-    uint64_t metaoffs = 0;
-    memcpy(&magic, &hdr[0], 4);
-    memcpy(&version, &hdr[4], 4);
-    memcpy(&flags, &hdr[8], 4);
-    memcpy(&moffs, &hdr[12], 4);
-    memcpy(&metaoffs, &hdr[16], 8);
+static uint16_t read_le16(const unsigned char *data) {
+    return static_cast<uint16_t>(data[0])
+        | (static_cast<uint16_t>(data[1]) << 8);
+}
 
-    if (magic == SCE_MAGIC && version == 3 && flags == 0x30040) {
-        // metaoffs comes from the untrusted PUP entry. Validate it before
-        // dereferencing so malformed headers cannot read beyond this buffer.
-        if (metaoffs > HEADER_LENGTH - 5)
-            return fmt::format("aux-entry-{:02}-0x{:X}.bin", entry_index, filetype);
-        const unsigned char t = hdr[metaoffs + 4];
+static uint32_t read_le32(const unsigned char *data) {
+    return static_cast<uint32_t>(data[0])
+        | (static_cast<uint32_t>(data[1]) << 8)
+        | (static_cast<uint32_t>(data[2]) << 16)
+        | (static_cast<uint32_t>(data[3]) << 24);
+}
 
-        static int typecount = 0;
+static uint64_t read_le64(const unsigned char *data) {
+    return static_cast<uint64_t>(read_le32(data))
+        | (static_cast<uint64_t>(read_le32(data + 4)) << 32);
+}
 
-        if (t < 0x1C) { // 0x1C is the file separator
-            std::string name = fmt::format("{}-{:0>2}.pkg", FSTYPE[t], typecount);
-            typecount++;
-            return name;
-        }
-    }
-    // Do not send non-SCE or unrecognized records to decrypt_segments().
-    // They are auxiliary PUP payloads, not firmware filesystem packages.
-    return fmt::format("aux-entry-{:02}-0x{:X}.bin", entry_index, filetype);
+static bool read_file_at(FILE *file, uint64_t offset, void *buffer, size_t size) {
+    if (offset > static_cast<uint64_t>(std::numeric_limits<long>::max()))
+        return false;
+    if (fseek(file, static_cast<long>(offset), SEEK_SET) != 0)
+        return false;
+    return fread(buffer, 1, size, file) == size;
 }
 
 static bool extract_pup_files(const fs::path &pup, const fs::path &output, std::string *failure_reason = nullptr) {
@@ -122,118 +115,224 @@ static bool extract_pup_files(const fs::path &pup, const fs::path &output, std::
     };
     if (failure_reason)
         failure_reason->clear();
+
     constexpr uint64_t SCEUF_HEADER_SIZE = 0x80;
     constexpr uint64_t SCEUF_FILEREC_SIZE = 0x20;
+    constexpr uint64_t SCEUF_DIGEST_SIZE = 0x40;
+    constexpr uint64_t SCEUF_HEADER_DIGEST_SIZE = 0x20;
     constexpr size_t COPY_BUFFER_SIZE = 1024 * 1024;
+    constexpr uint64_t SCE_HEADER_SIZE = 0x20;
+    constexpr uint64_t SPKG_HEADER_SIZE = 0x80;
+    constexpr uint64_t SCE_METADATA_PREFIX_SIZE = 48;
+    constexpr uint64_t SCE_METADATA_INFO_SIZE = 64;
+    constexpr uint64_t SCE_METADATA_HEADER_SIZE = 32;
 
     FILE *raw_file = host::dialog::filesystem::resolve_host_handle(pup);
-    if (!raw_file) {
+    if (!raw_file)
         return fail("Tidak dapat membuka file PUP dari penyimpanan aplikasi.");
-    }
+
     std::unique_ptr<FILE, decltype(&fclose)> file(raw_file, &fclose);
     FILE *infile = file.get();
 
-    if (fseek(infile, 0, SEEK_END) != 0) {
+    if (fseek(infile, 0, SEEK_END) != 0)
         return fail("Tidak dapat membaca ukuran file PUP.");
-    }
+
     const long end_position = ftell(infile);
-    if (end_position < 0 || static_cast<uint64_t>(end_position) < SCEUF_HEADER_SIZE) {
+    if (end_position < 0 || static_cast<uint64_t>(end_position) < SCEUF_HEADER_SIZE)
         return fail("Ukuran file PUP lebih kecil daripada header minimum.");
-    }
+
     const uint64_t file_size = static_cast<uint64_t>(end_position);
-
-    char header[SCEUF_HEADER_SIZE];
-    if (fseek(infile, 0, SEEK_SET) != 0 || fread(header, 1, sizeof(header), infile) != sizeof(header)) {
+    unsigned char header[SCEUF_HEADER_SIZE]{};
+    if (!read_file_at(infile, 0, header, sizeof(header)))
         return fail("Header PUP tidak dapat dibaca lengkap.");
-    }
-    if (strncmp(header, "SCEUF", 5) != 0) {
-        return fail("Header tidak memiliki magic SCEUF; file yang diterima bukan PUP valid atau data berubah saat disalin.");
+
+    // Vita PUP format v2 uses the complete seven-byte SCEUF magic.
+    static constexpr unsigned char PUP_MAGIC[7] = { 'S', 'C', 'E', 'U', 'F', 0, 0 };
+    if (memcmp(header, PUP_MAGIC, sizeof(PUP_MAGIC)) != 0)
+        return fail("Header tidak memiliki magic SCEUF lengkap; file bukan PUP Vita yang valid.");
+
+    const uint8_t format_flag = header[7];
+    const uint64_t pup_format_version = read_le64(header + 0x08);
+    const uint32_t firmware_version = read_le32(header + 0x10);
+    const uint32_t build_number = read_le32(header + 0x14);
+    const uint64_t segment_count = read_le64(header + 0x18);
+    const uint64_t header_length = read_le64(header + 0x20);
+    const uint64_t data_length = read_le64(header + 0x28);
+
+    if (pup_format_version != 2) {
+        return fail(fmt::format(
+            "Format PUP tidak didukung: versi {}, sedangkan parser Vita ini memerlukan format 2.",
+            pup_format_version));
     }
 
-    uint32_t cnt = 0;
-    uint32_t pup_version = 0;
-    uint32_t firmware_version = 0;
-    uint32_t build_number = 0;
-    memcpy(&cnt, &header[0x18], sizeof(cnt));
-    memcpy(&pup_version, &header[8], sizeof(pup_version));
-    memcpy(&firmware_version, &header[0x10], sizeof(firmware_version));
-    memcpy(&build_number, &header[0x14], sizeof(build_number));
+    if (header_length < SCEUF_HEADER_SIZE || header_length > file_size)
+        return fail(fmt::format("Header Length PUP tidak valid: 0x{:X}, ukuran file 0x{:X}.",
+            header_length, file_size));
 
-    const uint64_t max_records = (file_size - SCEUF_HEADER_SIZE) / SCEUF_FILEREC_SIZE;
-    if (cnt == 0 || cnt > max_records) {
-        return fail(fmt::format("Tabel PUP tidak valid: {} entri, batas berdasarkan ukuran file {}.", cnt, max_records));
+    if (data_length != file_size - header_length) {
+        return fail(fmt::format(
+            "Data Length PUP tidak cocok: header menyatakan 0x{:X}, ukuran aktual setelah header 0x{:X}.",
+            data_length, file_size - header_length));
     }
 
-    LOG_INFO("PUP Version: 0x{:0}", pup_version);
+    if (segment_count == 0)
+        return fail("PUP tidak memiliki entri segmen.");
+
+    // Vita PUP v2 contains one 0x20-byte segment record and one 0x40-byte
+    // digest record per segment, followed by a 0x20-byte header digest.
+    const uint64_t minimum_header_size = SCEUF_HEADER_SIZE + SCEUF_HEADER_DIGEST_SIZE;
+    if (header_length < minimum_header_size
+            || segment_count > (header_length - minimum_header_size)
+                / (SCEUF_FILEREC_SIZE + SCEUF_DIGEST_SIZE)) {
+        return fail(fmt::format(
+            "Tabel PUP tidak muat di Header Length: {} entri, Header Length 0x{:X}.",
+            segment_count, header_length));
+    }
+
+    const uint64_t required_header_size = minimum_header_size
+        + segment_count * (SCEUF_FILEREC_SIZE + SCEUF_DIGEST_SIZE);
+    if (required_header_size > header_length)
+        return fail("Tabel dan digest PUP melewati batas header.");
+
+    LOG_INFO("PUP format version: {}", pup_format_version);
+    LOG_INFO("PUP format flag: 0x{:02X}", format_flag);
     LOG_INFO("Firmware Version: 0x{:X}", firmware_version);
-    LOG_INFO("Build Number: {:0}", build_number);
-    LOG_INFO("Number Of Files: {}", cnt);
+    LOG_INFO("Build Number: {}", build_number);
+    LOG_INFO("Number Of Files: {}", segment_count);
+    LOG_INFO("PUP Header Length: 0x{:X}", header_length);
+    LOG_INFO("PUP Data Length: 0x{:X}", data_length);
 
-    std::vector<char> buffer(COPY_BUFFER_SIZE);
-    for (uint32_t x = 0; x < cnt; x++) {
-        const uint64_t record_offset = SCEUF_HEADER_SIZE + static_cast<uint64_t>(x) * SCEUF_FILEREC_SIZE;
-        char rec[SCEUF_FILEREC_SIZE];
-        if (fseek(infile, static_cast<long>(record_offset), SEEK_SET) != 0
-                || fread(rec, 1, sizeof(rec), infile) != sizeof(rec)) {
-            return fail(fmt::format("Record tabel PUP nomor {} tidak dapat dibaca.", x));
+    std::vector<char> copy_buffer(COPY_BUFFER_SIZE);
+    std::map<uint32_t, uint32_t> type_counts;
+
+    for (uint64_t x = 0; x < segment_count; ++x) {
+        const uint64_t record_offset = SCEUF_HEADER_SIZE + x * SCEUF_FILEREC_SIZE;
+        unsigned char record[SCEUF_FILEREC_SIZE]{};
+        if (!read_file_at(infile, record_offset, record, sizeof(record))) {
+            return fail(fmt::format("Record tabel PUP nomor {} tidak dapat dibaca lengkap.", x));
         }
 
-        uint64_t filetype = 0;
-        uint64_t offset = 0;
-        uint64_t length = 0;
-        memcpy(&filetype, &rec[0], sizeof(filetype));
-        memcpy(&offset, &rec[8], sizeof(offset));
-        memcpy(&length, &rec[16], sizeof(length));
+        const uint64_t filetype = read_le64(record);
+        const uint64_t offset = read_le64(record + 0x08);
+        const uint64_t length = read_le64(record + 0x10);
+        const uint32_t signature_algorithm = read_le32(record + 0x18);
 
-        if (offset > file_size || length > file_size - offset || length == 0) {
-            return fail(fmt::format("Offset/panjang entri PUP nomor {} berada di luar ukuran file.", x));
+        if (length == 0 || offset < header_length || offset > file_size || length > file_size - offset) {
+            return fail(fmt::format(
+                "Rentang data entri PUP nomor {} tidak valid: offset 0x{:X}, panjang 0x{:X}, ukuran file 0x{:X}.",
+                x, offset, length, file_size));
         }
 
         std::string filename;
-        if (PUP_TYPES.contains(filetype)) {
-            filename = PUP_TYPES.at(filetype);
+        const auto known_type = PUP_TYPES.find(filetype);
+        if (known_type != PUP_TYPES.end()) {
+            filename = known_type->second;
         } else {
-            if (length < HEADER_LENGTH) {
-                // Some valid PUP records are short auxiliary payloads rather than
-                // SCE SELF packages. Preserve them, but do not label them ".pkg":
-                // decrypt_pup_packages() only processes actual package files.
-                filename = fmt::format("aux-entry-{:02}-0x{:X}.bin", x, filetype);
-                LOG_WARN("Preserving short auxiliary PUP entry {} (type 0x{:X}, {} bytes)",
-                    x, filetype, length);
-            } else {
-                char sce_header[HEADER_LENGTH];
-                if (fseek(infile, static_cast<long>(offset), SEEK_SET) != 0
-                        || fread(sce_header, 1, sizeof(sce_header), infile) != sizeof(sce_header)) {
+            bool identified_spkg = false;
+
+            // SCE headers are 0x20 bytes. Do not use HEADER_LENGTH (0x1000)
+            // as a minimum package size: that constant is not the size of
+            // the SCE header, and valid SPKG entries can be shorter than it.
+            if (length >= SCE_HEADER_SIZE) {
+                unsigned char sce_header[SCE_HEADER_SIZE]{};
+                if (!read_file_at(infile, offset, sce_header, sizeof(sce_header))) {
                     return fail(fmt::format("Header SCE pada entri PUP nomor {} tidak dapat dibaca.", x));
                 }
-                filename = make_filename(reinterpret_cast<unsigned char *>(sce_header), filetype, x);
-                if (fs::path(filename).extension() == ".bin") {
-                    LOG_WARN("Preserving non-SCE PUP entry {} (type 0x{:X}, {} bytes) as auxiliary data",
-                        x, filetype, length);
+
+                const uint32_t sce_magic = read_le32(sce_header);
+                const uint32_t sce_version = read_le32(sce_header + 0x04);
+                const uint8_t sce_platform = sce_header[0x08];
+                const uint16_t sce_type = read_le16(sce_header + 0x0A);
+                const uint32_t metadata_offset = read_le32(sce_header + 0x0C);
+                const uint64_t sce_header_length = read_le64(sce_header + 0x10);
+
+                const bool is_vita_spkg = sce_magic == SCE_MAGIC
+                    && sce_version == 3
+                    && sce_platform == 0x40
+                    && sce_type == 3;
+
+                if (is_vita_spkg) {
+                    if (sce_header_length < SCE_HEADER_SIZE
+                            || sce_header_length > length
+                            || length - sce_header_length < SPKG_HEADER_SIZE) {
+                        return fail(fmt::format(
+                            "Header SPKG pada entri PUP nomor {} berada di luar batas entri (header 0x{:X}, entri 0x{:X}).",
+                            x, sce_header_length, length));
+                    }
+
+                    const uint64_t minimum_metadata_size = SCE_METADATA_PREFIX_SIZE
+                        + SCE_METADATA_INFO_SIZE + SCE_METADATA_HEADER_SIZE;
+                    if (metadata_offset > sce_header_length
+                            || sce_header_length - metadata_offset < minimum_metadata_size) {
+                        return fail(fmt::format(
+                            "Metadata SCE pada entri PUP nomor {} terlalu pendek atau offset-nya tidak valid.",
+                            x));
+                    }
+
+                    unsigned char spkg_header[SPKG_HEADER_SIZE]{};
+                    if (!read_file_at(infile, offset + sce_header_length,
+                            spkg_header, sizeof(spkg_header))) {
+                        return fail(fmt::format(
+                            "Header SPKG pada entri PUP nomor {} tidak dapat dibaca lengkap.", x));
+                    }
+
+                    const uint32_t spkg_version = read_le32(spkg_header);
+                    const uint32_t spkg_type = read_le32(spkg_header + 0x04);
+                    if (spkg_version != 4) {
+                        return fail(fmt::format(
+                            "Versi header SPKG entri PUP nomor {} tidak valid: 0x{:X}.",
+                            x, spkg_version));
+                    }
+
+                    const uint32_t type_index = type_counts[spkg_type]++;
+                    if (spkg_type < sizeof(FSTYPE) / sizeof(FSTYPE[0])) {
+                        filename = fmt::format("{}-{:02}.pkg", FSTYPE[spkg_type], type_index);
+                    } else {
+                        filename = fmt::format("spkg-0x{:X}-{:02}.pkg", spkg_type, type_index);
+                        LOG_WARN("PUP entry {} uses an unlisted SPKG type 0x{:X}; preserving it as a package",
+                            x, spkg_type);
+                    }
+                    identified_spkg = true;
+                    LOG_INFO("PUP entry {}: SPKG type 0x{:X}, {} bytes, signature algorithm {} -> {}",
+                        x, spkg_type, length, signature_algorithm, filename);
                 }
+            }
+
+            if (!identified_spkg) {
+                filename = fmt::format("aux-entry-{:02}-0x{:X}.bin", x, filetype);
+                LOG_WARN("PUP entry {} (ID 0x{:X}, {} bytes) is auxiliary data, not a Vita SPKG package",
+                    x, filetype, length);
             }
         }
 
-        fs::ofstream outfile(output / filename, std::ios::binary | std::ios::trunc);
+        const fs::path output_path = output / filename;
+        fs::ofstream outfile(output_path, std::ios::binary | std::ios::trunc);
         if (!outfile.is_open()) {
-            return fail(fmt::format("Tidak dapat membuat file hasil ekstraksi: {}.", fs_utils::path_to_utf8(output / filename)));
+            return fail(fmt::format("Tidak dapat membuat file hasil ekstraksi: {}.",
+                fs_utils::path_to_utf8(output_path)));
         }
-        if (fseek(infile, static_cast<long>(offset), SEEK_SET) != 0) {
+
+        if (offset > static_cast<uint64_t>(std::numeric_limits<long>::max())
+                || fseek(infile, static_cast<long>(offset), SEEK_SET) != 0) {
             return fail(fmt::format("Tidak dapat menuju data entri PUP nomor {}.", x));
         }
 
         uint64_t remaining = length;
         while (remaining > 0) {
-            const size_t chunk = static_cast<size_t>(std::min<uint64_t>(remaining, buffer.size()));
-            if (fread(buffer.data(), 1, chunk, infile) != chunk) {
+            const size_t chunk = static_cast<size_t>(
+                std::min<uint64_t>(remaining, copy_buffer.size()));
+            if (fread(copy_buffer.data(), 1, chunk, infile) != chunk) {
                 return fail(fmt::format("Data entri PUP nomor {} terpotong sebelum selesai dibaca.", x));
             }
-            outfile.write(buffer.data(), static_cast<std::streamsize>(chunk));
+            outfile.write(copy_buffer.data(), static_cast<std::streamsize>(chunk));
             if (!outfile) {
-                return fail(fmt::format("Gagal menulis hasil ekstraksi entri PUP nomor {}; periksa ruang dan izin penyimpanan.", x));
+                return fail(fmt::format(
+                    "Gagal menulis hasil ekstraksi entri PUP nomor {}; periksa ruang dan izin penyimpanan.",
+                    x));
             }
             remaining -= chunk;
         }
+
         outfile.close();
         if (!outfile) {
             return fail(fmt::format("Gagal menyelesaikan file hasil ekstraksi entri PUP nomor {}.", x));
