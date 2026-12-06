@@ -17,6 +17,7 @@ class EmulatorConfig {
     @JvmField var backendRenderer: String = "Vulkan"
     @JvmField var highAccuracy: Boolean = false
     @JvmField var resolutionMultiplier: Float = 1.0f
+    @JvmField var outputResolutionHeight: Int = 0
     @JvmField var disableSurfaceSync: Boolean = true
     @JvmField var screenFilter: String = "Bilinear"
     @JvmField var memoryMapping: String = "double-buffer"
@@ -104,6 +105,7 @@ class EmulatorConfig {
         config.backendRenderer = backendRenderer
         config.highAccuracy = highAccuracy
         config.resolutionMultiplier = resolutionMultiplier
+        config.outputResolutionHeight = outputResolutionHeight
         config.disableSurfaceSync = disableSurfaceSync
         config.screenFilter = screenFilter
         config.memoryMapping = memoryMapping
@@ -183,6 +185,7 @@ class EmulatorConfig {
             backendRenderer == other.backendRenderer &&
             highAccuracy == other.highAccuracy &&
             resolutionMultiplier == other.resolutionMultiplier &&
+            outputResolutionHeight == other.outputResolutionHeight &&
             disableSurfaceSync == other.disableSurfaceSync &&
             screenFilter == other.screenFilter &&
             memoryMapping == other.memoryMapping &&
@@ -259,6 +262,7 @@ class EmulatorConfig {
         result = 31 * result + backendRenderer.hashCode()
         result = 31 * result + highAccuracy.hashCode()
         result = 31 * result + resolutionMultiplier.hashCode()
+        result = 31 * result + outputResolutionHeight
         result = 31 * result + disableSurfaceSync.hashCode()
         result = 31 * result + screenFilter.hashCode()
         result = 31 * result + memoryMapping.hashCode()

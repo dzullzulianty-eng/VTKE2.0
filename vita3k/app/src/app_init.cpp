@@ -598,7 +598,12 @@ void apply_renderer_config(EmuEnvState &emuenv) {
     auto &r = *emuenv.renderer;
     const auto &cc = emuenv.cfg.current_config;
 
+    // Output Resolution selects an independent Vulkan base height. Scale Resolution
+    // remains a separate multiplier applied on top of that selected base.
     r.res_multiplier = cc.resolution_multiplier;
+    if (r.current_backend == renderer::Backend::Vulkan && cc.output_resolution_height == 400) {
+        r.res_multiplier *= 400.0f / 544.0f;
+    }
     r.set_vsync_state(cc.v_sync);
     r.set_surface_sync_state(cc.disable_surface_sync);
     r.set_screen_filter(cc.screen_filter);

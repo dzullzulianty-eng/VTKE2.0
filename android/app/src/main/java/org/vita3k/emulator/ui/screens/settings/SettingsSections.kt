@@ -88,10 +88,8 @@ private fun helpEntry(
 internal fun isVulkanBackend(backendRenderer: String): Boolean =
     backendRenderer.equals("Vulkan", ignoreCase = true)
 
-// Keep the existing quarter-step range and add an exact 420p-equivalent point.
-private val GPU_RESOLUTION_MULTIPLIERS = (
-    (2..32).map { it / 4f } + (420f / 544f)
-).sorted()
+// Scale Resolution is independent of the Vulkan Output Resolution preset.
+private val GPU_RESOLUTION_MULTIPLIERS = (2..32).map { it / 4f }
 
 private fun cameraSourceIndex(type: Int, id: String, availableCameras: List<String>): Int {
     return when {
@@ -528,23 +526,6 @@ private fun GpuSettingsSection(
                 )
             }
 
-            FilledTonalButton(
-                onClick = {
-                    onUpdate {
-                        // 420p from the Vita reference frame (960 × 544), preserving its aspect ratio.
-                        resolutionMultiplier = 420f / 544f
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.settings_gpu_apply_420p))
-            }
-            Text(
-                text = stringResource(R.string.settings_gpu_apply_420p_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
             val backendTitle = stringResource(R.string.settings_gpu_backend)
             val backendHelp = helpEntry(backendTitle, stringResource(R.string.settings_gpu_backend_desc))
             val backendOptions = listOf("OpenGL", "Vulkan")
@@ -742,25 +723,34 @@ private fun GpuSettingsSection(
             help = null,
             onShowHelp = onShowHelp
         ) {
+            if (isVulkan) {
+                val outputResolutionOptions = listOf(
+                    stringResource(R.string.settings_gpu_output_resolution_native),
+                    stringResource(R.string.settings_gpu_output_resolution_400p)
+                )
+                SettingsChoiceField(
+                    title = stringResource(R.string.settings_gpu_output_resolution),
+                    options = outputResolutionOptions,
+                    selectedIndex = if (cfg.outputResolutionHeight == 400) 1 else 0,
+                    onSelect = { index ->
+                        onUpdate { outputResolutionHeight = if (index == 1) 400 else 0 }
+                    },
+                    help = SettingsHelpEntry(
+                        title = stringResource(R.string.settings_gpu_output_resolution),
+                        body = stringResource(R.string.settings_gpu_output_resolution_desc)
+                    ),
+                    onShowHelp = onShowHelp
+                )
+            }
+
             val selectedResolutionIndex = GPU_RESOLUTION_MULTIPLIERS.indices.minByOrNull { index ->
                 kotlin.math.abs(GPU_RESOLUTION_MULTIPLIERS[index] - cfg.resolutionMultiplier)
             } ?: 0
             val multiplier = GPU_RESOLUTION_MULTIPLIERS[selectedResolutionIndex]
-            val is420p = kotlin.math.abs(multiplier - (420f / 544f)) < 0.0001f
-            val resolutionValueLabel = if (is420p) {
-                stringResource(
-                    R.string.settings_gpu_resolution_val_420p,
-                    (960 * multiplier).toInt(),
-                    (544 * multiplier).toInt()
-                )
-            } else {
-                stringResource(
-                    R.string.settings_gpu_resolution_val,
-                    (960 * multiplier).toInt(),
-                    (544 * multiplier).toInt(),
-                    String.format("%.2f", multiplier)
-                )
-            }
+            val resolutionValueLabel = stringResource(
+                R.string.settings_gpu_resolution_val,
+                String.format("%.2f", multiplier)
+            )
             SettingsSliderRow(
                 title = stringResource(R.string.settings_gpu_resolution),
                 valueLabel = resolutionValueLabel,

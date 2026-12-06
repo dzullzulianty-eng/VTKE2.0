@@ -12,7 +12,8 @@ enum class RestartRequiredSetting(val nativeId: Int, @StringRes val labelResId: 
     ResolutionMultiplier(5, R.string.settings_gpu_resolution),
     MemoryMapping(6, R.string.settings_gpu_memory_mapping),
     AudioBackend(7, R.string.settings_audio_backend),
-    ValidationLayer(8, R.string.settings_debug_validation_layer);
+    ValidationLayer(8, R.string.settings_debug_validation_layer),
+    OutputResolution(10, R.string.settings_gpu_output_resolution);
 
     companion object {
         fun fromNative(values: IntArray): List<RestartRequiredSetting> {

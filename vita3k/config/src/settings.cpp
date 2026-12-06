@@ -41,6 +41,7 @@ void copy_global_to_current(Config::CurrentConfig &current, const Config &cfg) {
 #endif
     current.high_accuracy = cfg.high_accuracy;
     current.resolution_multiplier = cfg.resolution_multiplier;
+    current.output_resolution_height = cfg.output_resolution_height;
     current.disable_surface_sync = cfg.disable_surface_sync;
     current.screen_filter = cfg.screen_filter;
     current.memory_mapping = cfg.memory_mapping;
@@ -87,6 +88,7 @@ void copy_current_to_global(Config &cfg, const Config::CurrentConfig &current) {
 #endif
     cfg.high_accuracy = current.high_accuracy;
     cfg.resolution_multiplier = current.resolution_multiplier;
+    cfg.output_resolution_height = current.output_resolution_height;
     cfg.disable_surface_sync = current.disable_surface_sync;
     cfg.screen_filter = current.screen_filter;
     cfg.memory_mapping = current.memory_mapping;
@@ -142,6 +144,7 @@ std::vector<RestartRequiredSetting> get_restart_required_settings(
 #endif
     append_if_changed(before.high_accuracy != after.high_accuracy, RestartRequiredSetting::HighAccuracy);
     append_if_changed(before.resolution_multiplier != after.resolution_multiplier, RestartRequiredSetting::ResolutionMultiplier);
+    append_if_changed(before.output_resolution_height != after.output_resolution_height, RestartRequiredSetting::OutputResolution);
     append_if_changed(before.memory_mapping != after.memory_mapping, RestartRequiredSetting::MemoryMapping);
     append_if_changed(before.audio_backend != after.audio_backend, RestartRequiredSetting::AudioBackend);
     append_if_changed(before.validation_layer != after.validation_layer, RestartRequiredSetting::ValidationLayer);
@@ -191,6 +194,7 @@ bool load_custom_config(Config::CurrentConfig &out, const fs::path &config_path,
 #endif
         out.high_accuracy = gpu.attribute("high-accuracy").as_bool();
         out.resolution_multiplier = gpu.attribute("resolution-multiplier").as_float();
+        out.output_resolution_height = gpu.attribute("output-resolution-height").as_int();
         out.disable_surface_sync = gpu.attribute("disable-surface-sync").as_bool();
         out.screen_filter = gpu.attribute("screen-filter").as_string();
         out.memory_mapping = gpu.attribute("memory-mapping").as_string();
@@ -280,6 +284,7 @@ bool save_custom_config(const Config::CurrentConfig &cc, const fs::path &config_
 #endif
     gpu_child.append_attribute("high-accuracy") = cc.high_accuracy;
     gpu_child.append_attribute("resolution-multiplier") = cc.resolution_multiplier;
+    gpu_child.append_attribute("output-resolution-height") = cc.output_resolution_height;
     gpu_child.append_attribute("disable-surface-sync") = cc.disable_surface_sync;
     gpu_child.append_attribute("screen-filter") = cc.screen_filter.c_str();
     gpu_child.append_attribute("memory-mapping") = cc.memory_mapping.c_str();

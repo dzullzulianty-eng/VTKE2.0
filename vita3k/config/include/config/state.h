@@ -86,6 +86,7 @@ struct Config {
 #endif
         bool high_accuracy = false;
         float resolution_multiplier = 1.0f;
+        int output_resolution_height = 0;
         bool disable_surface_sync = false;
         std::string screen_filter = "Bilinear";
         std::string memory_mapping = "double-buffer";

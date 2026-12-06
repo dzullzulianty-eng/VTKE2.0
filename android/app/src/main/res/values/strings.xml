@@ -378,8 +378,10 @@
     <string name="settings_gpu_apply_ac3_profile_desc">Per-game test preset: Vulkan, native 960 × 544 resolution, High rendering accuracy, surface synchronization enabled, 1x anisotropic filtering. Prioritizes rendering correctness over speed; it does not guarantee the game is fully playable.</string>
     <string name="settings_gpu_apply_lite_profile">Apply Lite Graphics Profile</string>
     <string name="settings_gpu_apply_lite_profile_desc">Use 0.5x internal resolution (480 × 272), nearest-neighbour scaling and 1x anisotropic filtering. Texture import and export are disabled. Image quality will be lower to reduce GPU workload.</string>
-    <string name="settings_gpu_apply_420p">Apply 420p Performance Resolution</string>
-    <string name="settings_gpu_apply_420p_desc">Set internal rendering to about 741 × 420 (0.77× of the Vita 960 × 544 reference). This produces about 40 percent fewer pixels than native resolution while preserving aspect ratio, which may reduce GPU load. This changes resolution only. Save settings and restart emulation to apply; FPS still depends on the game, CPU, GPU driver and device temperature.</string>
+    <string name="settings_gpu_output_resolution">Output Resolution (Vulkan)</string>
+    <string name="settings_gpu_output_resolution_desc">Select the base internal Vulkan render height. 400p targets about 400 pixels vertically from the Vita 960 × 544 reference (approximately 706 × 400 before presentation). The image is then scaled to the Android display; this does not change the panel resolution. Scale Resolution remains an independent multiplier applied on top. Lower resolution can reduce GPU work, but cannot guarantee higher FPS or fix CPU bottlenecks. Save settings and restart emulation to apply.</string>
+    <string name="settings_gpu_output_resolution_native">Native (Vita 544p reference)</string>
+    <string name="settings_gpu_output_resolution_400p">400p (Performance)</string>
     <string name="settings_gpu_textures_shaders">Textures and Shaders</string>
     <string name="settings_gpu_shaders">Shaders</string>
     <string name="settings_gpu_hacks">Hacks</string>
@@ -399,10 +401,9 @@
     <string name="settings_gpu_async_pipeline_desc">Allow pipelines to be compiled concurrently on multiple concurrent threads.\nThis decreases pipeline compilation stutter at the cost of temporary graphical glitches.</string>
     <string name="settings_gpu_screen_filter">Screen Filter</string>
     <string name="settings_gpu_screen_filter_desc">Select the final image filter to apply.</string>
-    <string name="settings_gpu_resolution">Internal Resolution Upscaling</string>
-    <string name="settings_gpu_resolution_desc">Scale the game resolution by a multiplier. Includes a 420p option (about 741 × 420 for the native 960 × 544 reference). Save settings and restart emulation to apply. Rendering above 1x is experimental and may not work correctly in every game.</string>
-    <string name="settings_gpu_resolution_val">%1$d\u00D7%2$d (%3$s\u00D7)</string>
-    <string name="settings_gpu_resolution_val_420p">%1$d\u00D7%2$d (420p)</string>
+    <string name="settings_gpu_resolution">Scale Resolution</string>
+    <string name="settings_gpu_resolution_desc">Apply an independent multiplier to the selected Output Resolution. For example, 1.00x keeps the selected base resolution and 0.50x halves its width and height. Increasing this value may increase GPU load. Save settings and restart emulation to apply.</string>
+    <string name="settings_gpu_resolution_val">%1$s\u00D7</string>
     <string name="settings_gpu_anisotropic">Anisotropic Filtering</string>
     <string name="settings_gpu_anisotropic_desc">Technique to increase the sharpness of textures which are sloped relative to the viewer.\nIt has no drawbacks but can impact performance on older GPUs.</string>
     <string name="settings_gpu_textures">Textures</string>
