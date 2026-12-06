@@ -7,20 +7,21 @@ on:
 
 permissions:
   contents: write
-  workflows: write
 
 jobs:
   import-upstream:
-    if: github.event.head_commit.message == 'Retry official Vita3K source import with workflow permission'
+    if: github.event.head_commit.message == 'Import official Vita3K source without workflow files'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Clone official Vita3K master
+      - name: Clone and import official Vita3K master
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git clone --single-branch --branch master https://github.com/Vita3K/Vita3K.git "$RUNNER_TEMP/Vita3K-upstream"
           cd "$RUNNER_TEMP/Vita3K-upstream"
+          git rm -r .github/workflows
+          git -c user.name="Vita3K upstream importer" -c user.email="actions@users.noreply.github.com" commit -m "Import official Vita3K source; restore workflows with GitHub API"
           git remote add target "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push --force target HEAD:refs/heads/official-vita3k-base
