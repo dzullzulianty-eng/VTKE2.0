@@ -71,9 +71,9 @@ void TextureCache::set_replacement_state(bool import_textures, bool export_textu
     this->export_textures = export_textures;
     this->save_as_png = export_as_png;
 
-    // invalidate all the current textures, will force all of them to be re-uploaded next frame
+    // Invalidate the independent texture-hash cache and force current textures to be re-uploaded.
     for (auto &queue_item : texture_queue.items) {
-        queue_item.content.hash = 0;
+        hash_cache.invalidate(queue_item.content.index);
         queue_item.content.dirty = true;
     }
     // and rehash them on their next bind, even within the current generation
@@ -96,7 +96,7 @@ void TextureCache::export_select(const SceGxmTexture &texture) {
     else if (!save_as_png && !allowed_dds_textures(format))
         return;
 
-    if (exported_textures_hash.find(current_info->hash) != exported_textures_hash.end())
+    if (exported_textures_hash.find(current_hash()) != exported_textures_hash.end())
         // texture was already exported
         return;
 
@@ -127,7 +127,7 @@ void TextureCache::export_select(const SceGxmTexture &texture) {
 
         ddspp::decode_header(file_header.data(), *dds_descriptor);
 
-        const std::string file_name = fmt::format("{:016X}.dds", current_info->hash);
+        const std::string file_name = fmt::format("{:016X}.dds", current_hash());
         fs::path export_name = export_folder / file_name;
         output_file.open(export_name, std::ios_base::binary | std::ios_base::trunc);
 
@@ -384,7 +384,7 @@ void TextureCache::export_texture_impl(SceGxmTextureBaseFormat base_format, uint
             }
         }
 
-        uint64_t hash = current_info->hash;
+        uint64_t hash = current_hash();
         const std::string file_name = fmt::format("{:016X}.png", hash);
         fs::path export_name = export_folder / file_name;
         stbi_write_png(fs_utils::path_to_utf8(export_name).c_str(), width, height, nb_comp, data, pixels_per_stride * nb_comp);
@@ -433,14 +433,14 @@ void TextureCache::export_texture_impl(SceGxmTextureBaseFormat base_format, uint
 void TextureCache::export_done() {
     if (exporting_texture && !save_as_png) {
         output_file.close();
-        exported_textures_hash.insert(current_info->hash);
+        exported_textures_hash.insert(current_hash());
     }
 
     exporting_texture = false;
 }
 
 bool TextureCache::import_configure_texture() {
-    uint64_t hash = current_info->hash;
+    uint64_t hash = current_hash();
     const std::string file_name = fmt::format("{:016X}.{}", hash, loading_texture.is_dds ? "dds" : "png");
     fs::path import_name = *loading_texture.folder_path / file_name;
 

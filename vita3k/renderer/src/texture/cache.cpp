@@ -363,8 +363,9 @@ using namespace texture;
 bool TextureCache::init(const bool hashless_texture_cache, const fs::path &texture_folder, std::string_view game_id, const size_t sampler_cache_size) {
     use_protect = hashless_texture_cache;
 
-    // initialize the texture queue
+    // initialize bounded texture and hash caches
     texture_queue.init(TextureCacheSize);
+    hash_cache.init(TextureCacheSize);
     // set the proper index of each entry
     for (size_t i = 0; i < TextureCacheSize; i++)
         texture_queue.items[i].content.index = static_cast<int>(i);
@@ -767,6 +768,8 @@ void TextureCache::cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemS
         // get the least recently used texture, which info_list_head points to
         info = texture_queue.get_lru();
         index = info->index;
+        // A reused LRU slot must never expose the previous texture's hash.
+        hash_cache.invalidate(index);
         if (info->texture_size > 0) {
             // Cache is full.
             LOG_WARN_ONCE("Texture cache is full. Starting to replace textures");
@@ -806,30 +809,29 @@ void TextureCache::cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemS
 
         info->use_hash = should_use_hash;
         if (info->use_hash) {
-            if (import_textures || export_textures)
-                info->hash = hash_texture_nostride(gxm_texture, mem);
-            else
+            const uint64_t texture_hash = (import_textures || export_textures)
+                ? hash_texture_nostride(gxm_texture, mem)
                 // the xor 1 is to make sure it won't be the same as hash_texture_nostride
-                info->hash = hash_texture_data(gxm_texture, info->texture_size, mem) ^ 1;
-            info->hashed_generation = hash_generation;
+                : (hash_texture_data(gxm_texture, info->texture_size, mem) ^ 1);
+            hash_cache.store(index, texture_hash);
         }
     } else {
         // Texture is cached.
         index = cached_gxm_texture_index;
         info = gxm_it->second;
         configure = false;
-        if (info->use_hash && info->hashed_generation == hash_generation) {
+        if (info->use_hash && hash_cache.is_current(index)) {
             // already hashed and uploaded since guest memory last changed
             upload = false;
         } else if (info->use_hash) {
-            info->hashed_generation = hash_generation;
-            const uint64_t previous_hash = info->hash;
-            if (import_textures || export_textures)
-                info->hash = hash_texture_nostride(gxm_texture, mem);
-            else
-                info->hash = hash_texture_data(gxm_texture, info->texture_size, mem) ^ 1;
+            const bool had_previous_hash = hash_cache.has_value(index);
+            const uint64_t previous_hash = hash_cache.get(index);
+            const uint64_t texture_hash = (import_textures || export_textures)
+                ? hash_texture_nostride(gxm_texture, mem)
+                : (hash_texture_data(gxm_texture, info->texture_size, mem) ^ 1);
+            hash_cache.store(index, texture_hash);
 
-            upload = previous_hash != info->hash;
+            upload = !had_previous_hash || previous_hash != texture_hash;
         } else {
             range_protect_begin = align(gxm_texture.data_addr << 2, mem.host_page_size);
             range_protect_end = align_down((gxm_texture.data_addr << 2) + info->texture_size, mem.host_page_size);
@@ -843,13 +845,13 @@ void TextureCache::cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemS
     }
 
     if (upload && !info->use_hash && (import_textures || export_textures)) {
-        // we still need to get a hash of the texture
-        info->hash = hash_texture_nostride(gxm_texture, mem);
+        // We still need a content hash for texture replacement/export.
+        hash_cache.store(index, hash_texture_nostride(gxm_texture, mem));
     }
 
     importing_texture = false;
     if (upload && import_textures) {
-        auto it = available_textures_hash.find(info->hash);
+        auto it = available_textures_hash.find(hash_cache.get(index));
         if (it != available_textures_hash.end()) {
             importing_texture = true;
             loading_texture = it->second;

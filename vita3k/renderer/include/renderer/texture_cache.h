@@ -18,6 +18,7 @@
 #pragma once
 
 #include <gxm/types.h>
+#include <renderer/texture_hash_cache.h>
 #include <util/containers.h>
 #include <util/fs.h>
 
@@ -52,9 +53,6 @@ static constexpr size_t TextureCacheSize = 1024;
 
 typedef std::array<uint32_t, 4> TextureGxmDataRepr;
 struct TextureCacheInfo {
-    uint64_t hash = 0;
-    // hash_generation of the texture cache when hash was computed
-    uint64_t hashed_generation = 0;
     SceGxmTexture texture;
     int index = 0;
     uint32_t texture_size = 0;
@@ -113,11 +111,13 @@ protected:
 public:
     Backend backend;
     bool use_protect = false;
-    // A texture is hashed at most once per generation. The generation changes whenever guest memory may have
-    // been written since: by the guest between command lists or after it was signaled, or by the renderer.
-    uint64_t hash_generation = 1;
+    // Texture content hashes are managed independently from shader and Vulkan pipeline caches.
+    TextureHashCache hash_cache;
     void invalidate_hashes() {
-        hash_generation++;
+        hash_cache.invalidate_all();
+    }
+    uint64_t current_hash() const {
+        return current_info ? hash_cache.get(current_info->index) : 0;
     }
     YUVConversionCache yuv_conversion_cache;
     // use a separate sampler cache
