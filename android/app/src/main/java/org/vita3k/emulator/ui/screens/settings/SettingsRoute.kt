@@ -93,6 +93,7 @@ fun SettingsRoute(
 
     val context = LocalContext.current
     val isPerApp = titleId != null
+    val isAssassinsCreedLiberation = titleId in setOf("PCSE00053", "PCSB00074", "PCSG00116")
     val settingsLoaded = viewModel.isLoaded(titleId)
     val categories = remember(isPerApp) { settingsCategories(isPerApp) }
     val scrollState = rememberScrollState()
@@ -326,6 +327,7 @@ fun SettingsRoute(
                     modifier = Modifier.fillMaxSize(),
                     titleId = titleId,
                     isPerApp = isPerApp,
+                    isAssassinsCreedLiberation = isAssassinsCreedLiberation,
                     viewModel = viewModel,
                     overlayConfig = overlayState.config,
                     supportedMemoryMappingMask = viewModel.supportedMemoryMappingMask,
@@ -583,6 +585,7 @@ private fun SettingsContentPane(
     modifier: Modifier,
     titleId: String?,
     isPerApp: Boolean,
+    isAssassinsCreedLiberation: Boolean,
     viewModel: SettingsViewModel,
     overlayConfig: OverlayConfig,
     supportedMemoryMappingMask: Int,
@@ -663,6 +666,7 @@ private fun SettingsContentPane(
                 onPickCameraImage = onPickCameraImage,
                 onRequestRemoveCustomDriver = onRequestRemoveCustomDriver,
                 isPerApp = isPerApp,
+                isAssassinsCreedLiberation = isAssassinsCreedLiberation,
                 showCustomDriverManagement = viewModel.showCustomDriverOptions,
                 showTurboModeOption = viewModel.showCustomDriverOptions,
                 onClearAllCustomConfigs = onClearAllCustomConfigs,
