@@ -502,26 +502,25 @@ private fun GpuSettingsSection(
                     onClick = {
                         onUpdate {
                             resolutionMultiplier = 0.5f
-                        highAccuracy = false
-                        screenFilter = "Nearest"
-                        anisotropicFiltering = 1
-                        exportTextures = false
-                        importTextures = false
-                        spirvShader = false
-                        turboMode = false
-                        showCompileShaders = false
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.settings_gpu_apply_lite_profile))
-            }
-            if (!isAssassinsCreedLiberation) {
-            Text(
-                text = stringResource(R.string.settings_gpu_apply_lite_profile_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                            highAccuracy = false
+                            screenFilter = "Nearest"
+                            anisotropicFiltering = 1
+                            exportTextures = false
+                            importTextures = false
+                            spirvShader = false
+                            turboMode = false
+                            showCompileShaders = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.settings_gpu_apply_lite_profile))
+                }
+                Text(
+                    text = stringResource(R.string.settings_gpu_apply_lite_profile_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             val backendTitle = stringResource(R.string.settings_gpu_backend)
