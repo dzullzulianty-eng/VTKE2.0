@@ -395,7 +395,7 @@
     <string name="settings_gpu_screen_filter_desc">Select the final image filter to apply.</string>
     <string name="settings_gpu_resolution">Internal Resolution Upscaling</string>
     <string name="settings_gpu_resolution_desc">Scale the games resolution by a multiplier.\nExperimental: apps are not guaranteed to render properly at more than 1x.</string>
-    <string name="settings_gpu_resolution_val">%1$d\u00D7%2$d (%3$s\u00D7)</string>
+    <string name="settings_gpu_resolution_val">%1$s\u00D7%2$s (%3$s\u00D7)</string>
     <string name="settings_gpu_anisotropic">Anisotropic Filtering</string>
     <string name="settings_gpu_anisotropic_desc">Technique to increase the sharpness of textures which are sloped relative to the viewer.\nIt has no drawbacks but can impact performance on older GPUs.</string>
     <string name="settings_gpu_textures">Textures</string>
