@@ -1032,6 +1032,12 @@ SurfaceRetrieveResult VKSurfaceCache::retrieve_depth_stencil_for_framebuffer(Sce
 }
 
 std::optional<TextureLookupResult> VKSurfaceCache::retrieve_depth_stencil_as_texture(const SceGxmTexture &texture, TextureViewport *texture_viewport) {
+    const auto allocated_surface_rows = [](const DepthStencilSurfaceCacheInfo &info) -> uint32_t {
+        if (info.memory_height <= 0)
+            return 0;
+        const uint32_t rows = static_cast<uint32_t>(info.memory_height);
+        return info.tiling == SurfaceTiling::Tiled ? align(rows, 32U) : rows;
+    };
     SceGxmTextureBaseFormat base_format = gxm::get_base_format(gxm::get_format(texture));
     bool can_be_depth = false;
     bool can_be_stencil = false;
@@ -1098,8 +1104,15 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_depth_stencil_as_tex
         if (it != depth_address_lookup.begin()) {
             --it;
 
-            // the texture must be contained entirely in the depth surface
-            if (address + total_bytes <= it->first + it->second->total_bytes) {
+            // Include padded tile rows when checking the guest address range.
+            uint64_t surface_bytes = it->second->total_bytes;
+            if (it->second->memory_height > 0) {
+                surface_bytes = (surface_bytes / static_cast<uint32_t>(it->second->memory_height))
+                    * allocated_surface_rows(*it->second);
+            }
+
+            // The texture must be fully contained in the allocated depth surface.
+            if (static_cast<uint64_t>(address) + total_bytes <= static_cast<uint64_t>(it->first) + surface_bytes) {
                 surface_address = it->first;
                 found_info = it->second;
             }
@@ -1111,12 +1124,12 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_depth_stencil_as_tex
         if (it != stencil_address_lookup.begin()) {
             --it;
 
-            // note: we don't support sampling the stencil from a D24S8 depth-stencil
-            // so we can assume any stencil uses only 1 byte per sample
-            uint32_t surface_bytes = it->second->stride_samples * it->second->memory_height * 1;
+            // We do not sample stencil from D24S8; standalone stencil uses one byte per sample.
+            const uint64_t surface_bytes = static_cast<uint64_t>(it->second->stride_samples)
+                * allocated_surface_rows(*it->second);
 
-            // the texture must be contained entirely in the stencil surface
-            if (address + total_bytes <= it->first + surface_bytes) {
+            // The texture must be fully contained in the allocated stencil surface.
+            if (static_cast<uint64_t>(address) + total_bytes <= static_cast<uint64_t>(it->first) + surface_bytes) {
                 surface_address = it->first;
                 found_info = it->second;
             }
