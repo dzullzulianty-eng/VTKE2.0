@@ -639,7 +639,7 @@ private fun GpuSettingsSection(
                     add(defaultCustomDriverLabel)
                     addAll(installedCustomDrivers)
                     if (selectedDriverMissing) {
-                        add(stringResource(R.string.settings_gpu_custom_driver_missing, cfg.customDriverName))
+                        add(formattedStringResource(R.string.settings_gpu_custom_driver_missing, cfg.customDriverName))
                     }
                 }
                 val selectedIndex = when {
@@ -747,9 +747,9 @@ private fun GpuSettingsSection(
                 kotlin.math.abs(GPU_RESOLUTION_MULTIPLIERS[index] - cfg.resolutionMultiplier)
             } ?: 0
             val multiplier = GPU_RESOLUTION_MULTIPLIERS[selectedResolutionIndex]
-            val resolutionValueLabel = stringResource(
+            val resolutionValueLabel = formattedStringResource(
                 R.string.settings_gpu_resolution_val,
-                String.format("%.2f", multiplier)
+                String.format(java.util.Locale.ROOT, "%.2f", multiplier)
             )
             SettingsSliderRow(
                 title = stringResource(R.string.settings_gpu_resolution),
@@ -1181,7 +1181,7 @@ private fun AudioSettingsSection(
         )
         SettingsSliderRow(
             title = stringResource(R.string.settings_audio_volume),
-            valueLabel = stringResource(R.string.settings_audio_volume_value, cfg.audioVolume),
+            valueLabel = formattedStringResource(R.string.settings_audio_volume_value, cfg.audioVolume),
             value = cfg.audioVolume.toFloat().coerceIn(0f, 200f),
             onValueChange = { onUpdate { audioVolume = it.roundToInt().coerceIn(0, 200) } },
             valueRange = 0f..200f,
@@ -1355,7 +1355,7 @@ private fun NetworkSettingsSection(
                 onShowHelp = onShowHelp
             )
             SettingsNote(
-                text = stringResource(
+                text = formattedStringResource(
                     R.string.settings_network_subnet_mask_value,
                     availableAdhocAddresses.getOrElse(selectedIndex) { availableAdhocAddresses.first() }.second
                 )
@@ -1379,7 +1379,7 @@ private fun NetworkSettingsSection(
             )
             SettingsSliderRow(
                 title = stringResource(R.string.settings_network_http_timeout_attempts),
-                valueLabel = stringResource(R.string.settings_network_http_attempts_value, cfg.httpTimeoutAttempts),
+                valueLabel = formattedStringResource(R.string.settings_network_http_attempts_value, cfg.httpTimeoutAttempts),
                 value = cfg.httpTimeoutAttempts.toFloat().coerceIn(0f, 100f),
                 onValueChange = { onUpdate { httpTimeoutAttempts = it.roundToInt().coerceIn(0, 100) } },
                 valueRange = 0f..100f,
@@ -1393,7 +1393,7 @@ private fun NetworkSettingsSection(
             )
             SettingsSliderRow(
                 title = stringResource(R.string.settings_network_http_timeout_sleep),
-                valueLabel = stringResource(R.string.settings_network_http_sleep_value, cfg.httpTimeoutSleepMs),
+                valueLabel = formattedStringResource(R.string.settings_network_http_sleep_value, cfg.httpTimeoutSleepMs),
                 value = cfg.httpTimeoutSleepMs.toFloat().coerceIn(50f, 3000f),
                 onValueChange = { onUpdate { httpTimeoutSleepMs = (it.roundToInt().coerceIn(50, 3000) / 50) * 50 } },
                 valueRange = 50f..3000f,
@@ -1407,7 +1407,7 @@ private fun NetworkSettingsSection(
             )
             SettingsSliderRow(
                 title = stringResource(R.string.settings_network_http_read_end_attempts),
-                valueLabel = stringResource(R.string.settings_network_http_attempts_value, cfg.httpReadEndAttempts),
+                valueLabel = formattedStringResource(R.string.settings_network_http_attempts_value, cfg.httpReadEndAttempts),
                 value = cfg.httpReadEndAttempts.toFloat().coerceIn(0f, 100f),
                 onValueChange = { onUpdate { httpReadEndAttempts = it.roundToInt().coerceIn(0, 100) } },
                 valueRange = 0f..100f,
@@ -1421,7 +1421,7 @@ private fun NetworkSettingsSection(
             )
             SettingsSliderRow(
                 title = stringResource(R.string.settings_network_http_read_end_sleep),
-                valueLabel = stringResource(R.string.settings_network_http_sleep_value, cfg.httpReadEndSleepMs),
+                valueLabel = formattedStringResource(R.string.settings_network_http_sleep_value, cfg.httpReadEndSleepMs),
                 value = cfg.httpReadEndSleepMs.toFloat().coerceIn(50f, 3000f),
                 onValueChange = { onUpdate { httpReadEndSleepMs = (it.roundToInt().coerceIn(50, 3000) / 50) * 50 } },
                 valueRange = 50f..3000f,
@@ -1592,14 +1592,14 @@ private fun EmulatorSettingsSection(
             onShowHelp = onShowHelp
         )
         SettingsSliderRow(
-            title = stringResource(R.string.settings_emulator_file_loading_delay, cfg.fileLoadingDelay),
+            title = formattedStringResource(R.string.settings_emulator_file_loading_delay, cfg.fileLoadingDelay),
             valueLabel = "${cfg.fileLoadingDelay} ms",
             value = cfg.fileLoadingDelay.toFloat().coerceIn(0f, 30f),
             onValueChange = { onUpdate { fileLoadingDelay = it.roundToInt().coerceIn(0, 30) } },
             valueRange = 0f..30f,
             steps = 29,
             help = SettingsHelpEntry(
-                title = stringResource(R.string.settings_emulator_file_loading_delay, cfg.fileLoadingDelay),
+                title = formattedStringResource(R.string.settings_emulator_file_loading_delay, cfg.fileLoadingDelay),
                 body = stringResource(R.string.settings_emulator_file_loading_delay_desc)
             ),
             onShowHelp = onShowHelp
