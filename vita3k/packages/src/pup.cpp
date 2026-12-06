@@ -627,7 +627,7 @@ static bool pup_exfat_walk(std::ifstream &img, uint64_t image_size,
             if (file_offset > image_size || info.size > image_size - file_offset)
                 return false;
             fs::create_directories(destination.parent_path());
-            std::ofstream output_file(destination, std::ios::binary | std::ios::trunc);
+            fs::ofstream output_file(destination, std::ios::binary | std::ios::trunc);
             if (!output_file.is_open()) return false;
             img.clear();
             img.seekg(static_cast<std::streamoff>(file_offset), std::ios::beg);
@@ -659,7 +659,7 @@ static bool extract_pup_pd0_exfat(const fs::path &image_path,
         LOG_ERROR("pd0 exFAT extraction failed: {}", message);
         return false;
     };
-    std::ifstream img(image_path, std::ios::binary);
+    fs::ifstream img(image_path, std::ios::binary);
     if (!img.is_open()) return fail("Tidak dapat membuka pd0.img.");
     const uint64_t image_size = fs::file_size(image_path);
     PUPExFATSuperBlock sb{};
