@@ -121,6 +121,7 @@ public class Emulator extends SDLActivity
 
     @Keep
     public void setCurrentGameId(String gameId){
+        AndroidDiagnostics.setActiveGameId(gameId);
         runOnUiThread(() -> {
             currentGameId = gameId != null ? gameId : "";
             refreshControllerOverlayScope();
@@ -201,6 +202,7 @@ public class Emulator extends SDLActivity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        AndroidDiagnostics.record("EMULATOR_ACTIVITY_CREATE titleId=" + resolveCurrentTitleId(getIntent()));
         if (!ensureNativeSessionInitialized()) {
             finish();
             return;
@@ -233,6 +235,7 @@ public class Emulator extends SDLActivity
     @Override
     protected void onResume() {
         super.onResume();
+        AndroidDiagnostics.record("EMULATOR_ACTIVITY_RESUME gameId=" + currentGameId);
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME);
         refreshUiState(false);
         refreshNativeDisplayRotation();
@@ -254,6 +257,7 @@ public class Emulator extends SDLActivity
 
     @Override
     protected void onPause() {
+        AndroidDiagnostics.record("EMULATOR_ACTIVITY_PAUSE gameId=" + currentGameId);
         suspendForBackgroundIfNeeded();
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE);
         super.onPause();
@@ -267,6 +271,7 @@ public class Emulator extends SDLActivity
 
     @Override
     protected void onDestroy() {
+        AndroidDiagnostics.record("EMULATOR_ACTIVITY_DESTROY gameId=" + currentGameId);
         if (inputManager != null) {
             inputManager.unregisterInputDeviceListener(this);
         }
