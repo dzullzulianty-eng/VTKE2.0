@@ -104,7 +104,8 @@ static bool read_file_at(FILE *file, uint64_t offset, void *buffer, size_t size)
 // Keep the same SCE SELF/SPKG classification used by upstream Vita3K.
 // The PUP record identifies the entry; the embedded SCE header metadata
 // identifies which filesystem image it contains (os0, vs0, sa0, pd0, etc.).
-static std::string make_filename(const unsigned char *hdr, size_t hdr_size, uint64_t filetype) {
+static std::string make_filename(const unsigned char *hdr, size_t hdr_size, uint64_t filetype,
+    std::map<uint8_t, uint32_t> &type_counts) {
     if (hdr_size < 24)
         return fmt::format("unknown-0x{:X}.pkg", filetype);
 
@@ -120,9 +121,8 @@ static std::string make_filename(const unsigned char *hdr, size_t hdr_size, uint
             && hdr_size - static_cast<size_t>(metadata_header_offset) > 4) {
         const unsigned char type = hdr[metadata_header_offset + 4];
         if (type < sizeof(FSTYPE) / sizeof(FSTYPE[0])) {
-            static uint32_t type_count[sizeof(FSTYPE) / sizeof(FSTYPE[0])] = {};
-            const std::string name = fmt::format("{}-{:02}.pkg", FSTYPE[type], type_count[type]++);
-            return name;
+            const uint32_t sequence = type_counts[type]++;
+            return fmt::format("{}-{:02}.pkg", FSTYPE[type], sequence);
         }
     }
 
@@ -182,7 +182,7 @@ static bool extract_pup_files(const fs::path &pup, const fs::path &output, std::
     LOG_INFO("Number Of Files: {}", entry_count);
 
     std::vector<char> copy_buffer(COPY_BUFFER_SIZE);
-    std::map<std::string, uint32_t> type_counts;
+    std::map<uint8_t, uint32_t> type_counts;
 
     for (uint32_t index = 0; index < entry_count; ++index) {
         const uint64_t record_offset = SCEUF_HEADER_SIZE
@@ -216,14 +216,10 @@ static bool extract_pup_files(const fs::path &pup, const fs::path &output, std::
             if (!read_file_at(infile, offset, sce_header.data(), sce_header.size()))
                 return fail(fmt::format("Header paket pada entri PUP nomor {} tidak dapat dibaca.", index));
 
-            filename = make_filename(sce_header.data(), sce_header.size(), filetype);
+            filename = make_filename(sce_header.data(), sce_header.size(), filetype, type_counts);
             if (filename.rfind("unknown-0x", 0) == 0) {
                 LOG_WARN("PUP entry {} has an unclassified SCE package header (type 0x{:X}); keeping upstream-compatible fallback name {}",
                     index, filetype, filename);
-            } else {
-                const std::string prefix = filename.substr(0, filename.find('-'));
-                const uint32_t sequence = type_counts[prefix]++;
-                filename = fmt::format("{}-{:02}.pkg", prefix, sequence);
             }
         }
 
