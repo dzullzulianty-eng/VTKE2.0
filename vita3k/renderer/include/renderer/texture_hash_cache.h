@@ -30,7 +30,7 @@ namespace renderer {
 class TextureHashCache {
 public:
     void init(const size_t capacity) {
-        entries.assign(capacity, Entry {});
+        entries.assign(capacity, Entry{});
         generation = 1;
     }
 
