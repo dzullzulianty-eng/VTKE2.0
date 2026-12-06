@@ -25,6 +25,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include <exception>
 #include <string>
 
 namespace {
@@ -131,10 +132,16 @@ SDLMAIN_DECLSPEC int SDL_main(int argc, char *argv[]) {
         return -1;
     }
 
+    LOG_INFO("Android game session starting for title ID '{}'.", title_id);
+
     const sdl_frontend::Hooks hooks{
-        .on_init = [emuenv] { set_display_rotation(emuenv->motion, get_display_rotation()); },
+        .on_init = [emuenv] {
+            LOG_INFO("SDL frontend initialized for Android game session.");
+            set_display_rotation(emuenv->motion, get_display_rotation());
+        },
         .on_window = [](SDL_Window *window) { ime::set_sdl_window(window); },
         .on_launch = [](const std::string &game_id) {
+            LOG_INFO("Guest application launch callback: '{}'.", game_id);
             JNIEnv *jni_env = reinterpret_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
             if (!jni_env)
                 return;
@@ -150,7 +157,18 @@ SDLMAIN_DECLSPEC int SDL_main(int argc, char *argv[]) {
         .on_stop = [] { detach_overlay_virtual_controller(); },
     };
 
-    return sdl_frontend::run(*emuenv, *session_controller, AppLaunchRequest{ .app_path = title_id }, hooks);
+    try {
+        const int result = sdl_frontend::run(
+            *emuenv, *session_controller, AppLaunchRequest{ .app_path = title_id }, hooks);
+        LOG_INFO("Android game session for '{}' ended with result {}.", title_id, result);
+        return result;
+    } catch (const std::exception &error) {
+        LOG_CRITICAL("Unhandled exception in Android game session '{}': {}", title_id, error.what());
+        return -1;
+    } catch (...) {
+        LOG_CRITICAL("Unknown exception in Android game session '{}'.", title_id);
+        return -1;
+    }
 }
 
 } // extern "C"
