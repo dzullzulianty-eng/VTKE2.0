@@ -85,8 +85,8 @@ public class Emulator extends SDLActivity
         if (progress < 10) return "Membaca dan memvalidasi file PUP... " + progress + "%";
         if (progress < 30) return "Mengekstrak data firmware... " + progress + "%";
         if (progress < 65) return "Memproses dan mendekripsi paket firmware... " + progress + "%";
-        if (progress < 82) return "Menyusun partisi sistem... " + progress + "%";
-        if (progress < 100) return "Memasang partisi os0 dan vs0... " + progress + "%";
+        if (progress < 82) return "Menyusun partisi PUP yang ditemukan... " + progress + "%";
+        if (progress < 100) return "Memasang partisi PUP (os0/vs0/sa0/pd0)... " + progress + "%";
         return "Menyelesaikan instalasi... 100%";
     }
 

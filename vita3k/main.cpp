@@ -294,8 +294,8 @@ int main(int argc, char *argv[]) {
                         catch (const std::exception &cleanup_error) { LOG_WARN("Could not clean firmware temp folder: {}", cleanup_error.what()); }
                     }
                     installer_message = installer_success
-                        ? "Firmware berhasil dipasang. Tekan MULAI VITA3K untuk membuka emulator."
-                        : "Instalasi firmware gagal: " + (install_failure.empty()
+                        ? "Paket PUP berhasil dipasang. Partisi yang tersedia di dalam paket telah diproses."
+                        : "Instalasi PUP gagal: " + (install_failure.empty()
                             ? std::string("periksa file PUP dan ruang penyimpanan.")
                             : install_failure);
                 } catch (const std::exception &error) {

@@ -25,6 +25,7 @@
 
 #include <openssl/evp.h>
 #include <host/dialog/filesystem.h>
+#include <cstring>
 #include <packages/sce_types.h>
 #include <util/fs.h>
 #include <util/string_utils.h>
@@ -456,17 +457,225 @@ static bool decrypt_pup_packages(const fs::path &src, const fs::path &dest, KeyS
         }
     }
 
-    if (!join_files(dest, "os0-", dest / "os0.img"))
+    // A PUP may contain the main system (os0/vs0), fonts (sa0),
+    // pre-installed data (pd0), or more than one partition.
+    const std::array<std::string, 4> partitions{"os0", "vs0", "sa0", "pd0"};
+    bool joined_partition = false;
+    for (const auto &partition : partitions) {
+        const std::string prefix = partition + "-";
+        bool has_segments = false;
+        for (const auto &entry : fs::directory_iterator(dest)) {
+            const std::string name = entry.path().filename().string();
+            if (entry.is_regular_file() && name.rfind(prefix, 0) == 0) {
+                has_segments = true;
+                break;
+            }
+        }
+        if (!has_segments)
+            continue;
+        if (!join_files(dest, prefix, dest / (partition + ".img")))
+            return false;
+        joined_partition = true;
+    }
+    if (!joined_partition) {
+        LOG_ERROR("PUP contains no supported filesystem partition (os0, vs0, sa0 or pd0)");
         return false;
-    if (!join_files(dest, "vs0-", dest / "vs0.img"))
+    }
+    return true;
+}
+
+// Minimal exFAT reader used by Vita3K for the pd0 pre-installed-data partition.
+// The PUP's SCE/package layer is validated and decrypted before this code runs.
+#pragma pack(push, 1)
+struct PUPExFATSuperBlock {
+    uint8_t jump[3];
+    uint8_t oem_name[8];
+    uint8_t unused1[53];
+    uint64_t sector_start;
+    uint64_t sector_count;
+    uint32_t fat_sector_start;
+    uint32_t fat_sector_count;
+    uint32_t cluster_sector_start;
+    uint32_t cluster_count;
+    uint32_t rootdir_cluster;
+    uint32_t volume_serial;
+    uint8_t version_minor;
+    uint8_t version_major;
+    uint16_t volume_state;
+    uint8_t sector_bits;
+    uint8_t spc_bits;
+    uint8_t fat_count;
+    uint8_t drive_no;
+    uint8_t allocated_percent;
+    uint8_t unused2[397];
+    uint16_t boot_signature;
+};
+struct PUPExFATFileEntry {
+    uint8_t type;
+    uint8_t continuations;
+    uint16_t checksum;
+    uint16_t attrib;
+    uint16_t unknown1;
+    uint16_t crtime, crdate;
+    uint16_t mtime, mdate;
+    uint16_t atime, adate;
+    uint8_t crtime_cs, mtime_cs, crtime_tzo, mtime_tzo, atime_tzo;
+    uint8_t unknown2[7];
+};
+struct PUPExFATFileInfo {
+    uint8_t type;
+    uint8_t flags;
+    uint8_t unknown1;
+    uint8_t name_length;
+    uint16_t name_hash;
+    uint16_t unknown2;
+    uint64_t valid_size;
+    uint8_t unknown3[4];
+    uint32_t start_cluster;
+    uint64_t size;
+};
+struct PUPExFATEntryName {
+    uint8_t type;
+    uint8_t unknown;
+    uint16_t name[15];
+};
+#pragma pack(pop)
+
+static_assert(sizeof(PUPExFATSuperBlock) == 512, "exFAT boot sector layout mismatch");
+static_assert(sizeof(PUPExFATFileEntry) == 32, "exFAT file entry layout mismatch");
+static_assert(sizeof(PUPExFATFileInfo) == 32, "exFAT stream entry layout mismatch");
+static_assert(sizeof(PUPExFATEntryName) == 32, "exFAT filename entry layout mismatch");
+
+static uint64_t pup_exfat_cluster_offset(const PUPExFATSuperBlock &sb, uint32_t cluster) {
+    const uint64_t sector_size = 1ULL << sb.sector_bits;
+    const uint64_t sectors_per_cluster = 1ULL << sb.spc_bits;
+    const uint64_t cluster_size = sector_size * sectors_per_cluster;
+    return static_cast<uint64_t>(sb.cluster_sector_start) * sector_size
+        + (static_cast<uint64_t>(cluster) - 2) * cluster_size;
+}
+
+static bool pup_exfat_walk(std::ifstream &img, uint64_t image_size,
+    const PUPExFATSuperBlock &sb, uint32_t cluster, const fs::path &output_root,
+    const fs::path &relative_dir, unsigned int depth) {
+    if (cluster < 2 || static_cast<uint64_t>(cluster - 2) >= sb.cluster_count || depth > 64)
         return false;
-    // sa0 is optional in some firmware packages.
-    const bool has_sa0 = std::any_of(pkgfiles.begin(), pkgfiles.end(), [](const fs::path &path) {
-        return path.filename().string().rfind("sa0-", 0) == 0;
-    });
-    if (has_sa0 && !join_files(dest, "sa0-", dest / "sa0.img"))
+    const uint64_t sector_size = 1ULL << sb.sector_bits;
+    const uint64_t cluster_size = sector_size * (1ULL << sb.spc_bits);
+    const uint64_t directory_offset = pup_exfat_cluster_offset(sb, cluster);
+    if (directory_offset > image_size || cluster_size > image_size - directory_offset)
         return false;
 
+    img.clear();
+    img.seekg(static_cast<std::streamoff>(directory_offset), std::ios::beg);
+    if (!img) return false;
+
+    uint64_t consumed = 0;
+    while (consumed + sizeof(PUPExFATFileEntry) <= cluster_size) {
+        PUPExFATFileEntry entry{};
+        img.read(reinterpret_cast<char *>(&entry), sizeof(entry));
+        if (!img) return false;
+        consumed += sizeof(entry);
+        if (entry.type == 0x00) break;
+        if (entry.type != 0x85) continue;
+        if (entry.continuations < 2 || entry.continuations > 18) return false;
+
+        PUPExFATFileInfo info{};
+        img.read(reinterpret_cast<char *>(&info), sizeof(info));
+        if (!img || info.type != 0xC0 || info.name_length == 0 || info.name_length > 255)
+            return false;
+        consumed += sizeof(info);
+
+        std::wstring wide_name;
+        wide_name.reserve(info.name_length);
+        for (unsigned int n = 1; n < entry.continuations; ++n) {
+            PUPExFATEntryName name_entry{};
+            img.read(reinterpret_cast<char *>(&name_entry), sizeof(name_entry));
+            if (!img || name_entry.type != 0xC1) return false;
+            consumed += sizeof(name_entry);
+            const size_t remaining = info.name_length - wide_name.size();
+            const size_t count = std::min<size_t>(remaining, 15);
+            for (size_t c = 0; c < count; ++c)
+                wide_name.push_back(static_cast<wchar_t>(name_entry.name[c]));
+            consumed += sizeof(name_entry);
+        }
+        if (wide_name.size() != info.name_length) return false;
+
+        const fs::path child_relative = relative_dir / fs::path(wide_name);
+        const fs::path destination = output_root / child_relative;
+        const std::streampos resume = img.tellg();
+        if (entry.attrib & 0x10) {
+            fs::create_directories(destination);
+            if (!pup_exfat_walk(img, image_size, sb, info.start_cluster,
+                    output_root, child_relative, depth + 1))
+                return false;
+            img.clear();
+            img.seekg(resume);
+            if (!img) return false;
+        } else if (entry.attrib & 0x20) {
+            if (info.size == 0) continue;
+            if (info.start_cluster < 2
+                    || static_cast<uint64_t>(info.start_cluster - 2) >= sb.cluster_count)
+                return false;
+            const uint64_t file_offset = pup_exfat_cluster_offset(sb, info.start_cluster);
+            if (file_offset > image_size || info.size > image_size - file_offset)
+                return false;
+            fs::create_directories(destination.parent_path());
+            std::ofstream output_file(destination, std::ios::binary | std::ios::trunc);
+            if (!output_file.is_open()) return false;
+            img.clear();
+            img.seekg(static_cast<std::streamoff>(file_offset), std::ios::beg);
+            if (!img) return false;
+            std::array<char, 1024 * 1024> buffer{};
+            uint64_t remaining = info.size;
+            while (remaining > 0) {
+                const size_t chunk = static_cast<size_t>(std::min<uint64_t>(remaining, buffer.size()));
+                img.read(buffer.data(), static_cast<std::streamsize>(chunk));
+                if (img.gcount() != static_cast<std::streamsize>(chunk)) return false;
+                output_file.write(buffer.data(), static_cast<std::streamsize>(chunk));
+                if (!output_file) return false;
+                remaining -= chunk;
+            }
+            output_file.close();
+            if (!output_file) return false;
+            img.clear();
+            img.seekg(resume);
+            if (!img) return false;
+        }
+    }
+    return true;
+}
+
+static bool extract_pup_pd0_exfat(const fs::path &image_path,
+    const fs::path &stage_root, std::string *failure_reason) {
+    const auto fail = [&](const std::string &message) {
+        if (failure_reason) *failure_reason = message;
+        LOG_ERROR("pd0 exFAT extraction failed: {}", message);
+        return false;
+    };
+    std::ifstream img(image_path, std::ios::binary);
+    if (!img.is_open()) return fail("Tidak dapat membuka pd0.img.");
+    const uint64_t image_size = fs::file_size(image_path);
+    PUPExFATSuperBlock sb{};
+    img.read(reinterpret_cast<char *>(&sb), sizeof(sb));
+    if (!img || std::memcmp(sb.oem_name, "EXFAT   ", 8) != 0
+            || sb.sector_bits < 9 || sb.sector_bits > 12
+            || sb.spc_bits > 16 || sb.cluster_count == 0
+            || sb.rootdir_cluster < 2 || sb.fat_count != 1
+            || sb.boot_signature != 0xAA55)
+        return fail("Header atau parameter volume exFAT pd0 tidak valid.");
+    const uint64_t sector_size = 1ULL << sb.sector_bits;
+    const uint64_t cluster_size = sector_size * (1ULL << sb.spc_bits);
+    const uint64_t heap_size = cluster_size * static_cast<uint64_t>(sb.cluster_count);
+    const uint64_t heap_offset = static_cast<uint64_t>(sb.cluster_sector_start) * sector_size;
+    if (heap_offset > image_size || heap_size > image_size - heap_offset)
+        return fail("Rentang cluster exFAT pd0 melewati ukuran image.");
+    const fs::path output_root = stage_root / "pd0";
+    fs::create_directories(output_root);
+    if (!pup_exfat_walk(img, image_size, sb, sb.rootdir_cluster,
+            output_root, fs::path{}, 0))
+        return fail("Struktur direktori atau data file exFAT pd0 tidak dapat dibaca lengkap.");
+    if (!fs::is_directory(output_root) || fs::is_empty(output_root))
+        return fail("Partisi pd0 tidak menghasilkan file atau folder.");
     return true;
 }
 
@@ -487,9 +696,9 @@ bool install_pup(const fs::path &pref_path, const fs::path &pup_path,
         if (progress_callback) progress_callback(value);
     };
 
-    std::array<bool, 3> old_moved{false, false, false};
-    std::array<bool, 3> new_moved{false, false, false};
-    const std::array<std::string, 3> partitions{"os0", "vs0", "sa0"};
+    std::array<bool, 4> old_moved{false, false, false, false};
+    std::array<bool, 4> new_moved{false, false, false, false};
+    const std::array<std::string, 4> partitions{"os0", "vs0", "sa0", "pd0"};
 
     try {
         if (!fs::is_regular_file(pup_path)) {
@@ -523,31 +732,60 @@ bool install_pup(const fs::path &pref_path, const fs::path &pup_path,
         }
         report_progress(65);
 
+
+
         const auto has_image = [&](const std::string &name) {
             const fs::path image = pup_dec / (name + ".img");
             return fs::is_regular_file(image) && fs::file_size(image) > 0;
         };
-        if (!has_image("os0") || !has_image("vs0")) {
-            LOG_ERROR("Firmware package did not produce both os0.img and vs0.img");
-            set_failure("Partisi os0 atau vs0 tidak berhasil dibentuk dari PUP.");
+        const bool has_os0 = has_image("os0");
+        const bool has_vs0 = has_image("vs0");
+        const bool has_sa0 = has_image("sa0");
+        const bool has_pd0 = has_image("pd0");
+        if (has_os0 != has_vs0) {
+            LOG_ERROR("Main firmware PUP must contain both os0.img and vs0.img");
+            set_failure("Firmware utama tidak lengkap: partisi os0 dan vs0 harus tersedia bersama.");
+            fs::remove_all(pup_dec_root);
+            return false;
+        }
+        if (!has_os0 && !has_vs0 && !has_sa0 && !has_pd0) {
+            LOG_ERROR("PUP did not produce any supported partition image");
+            set_failure("PUP tidak menghasilkan partisi yang didukung (os0, vs0, sa0, atau pd0).");
             fs::remove_all(pup_dec_root);
             return false;
         }
 
         fs::create_directories(stage_path);
-        extract_fat(pup_dec, "os0.img", stage_path);
-        if (has_image("sa0"))
-            extract_fat(pup_dec, "sa0.img", stage_path);
-        extract_fat(pup_dec, "vs0.img", stage_path);
+        if (has_os0) extract_fat(pup_dec, "os0.img", stage_path);
+        if (has_sa0) extract_fat(pup_dec, "sa0.img", stage_path);
+        if (has_vs0) extract_fat(pup_dec, "vs0.img", stage_path);
+        if (has_pd0) {
+            std::string pd0_failure;
+            if (!extract_pup_pd0_exfat(pup_dec / "pd0.img", stage_path, &pd0_failure)) {
+                set_failure(pd0_failure.empty()
+                    ? "Ekstraksi partisi preinst pd0 gagal."
+                    : pd0_failure);
+                fs::remove_all(pup_dec_root);
+                return false;
+            }
+        }
 
-        for (const auto &partition : {std::string("os0"), std::string("vs0")}) {
+        // Validate all present partitions before replacing any existing partition.
+        for (const auto &partition : partitions) {
+            if (!has_image(partition)) continue;
             const fs::path partition_root = stage_path / partition;
             if (!fs::is_directory(partition_root) || fs::is_empty(partition_root)) {
-                LOG_ERROR("Firmware partition {} extracted as empty", partition);
+                LOG_ERROR("PUP partition {} extracted as empty", partition);
                 set_failure("Ekstraksi partisi " + partition + " kosong atau gagal.");
                 fs::remove_all(pup_dec_root);
                 return false;
             }
+        }
+
+        // SELF decryption applies to the executable system partitions only.
+        for (const auto &partition : {std::string("os0"), std::string("vs0")}) {
+            if (!has_image(partition)) continue;
+            const fs::path partition_root = stage_path / partition;
             for (const auto &entry : fs::recursive_directory_iterator(partition_root)) {
                 if (fs::is_regular_file(entry.path()) && is_self(entry.path())) {
                     if (partition == "os0")

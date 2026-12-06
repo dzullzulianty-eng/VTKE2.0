@@ -241,14 +241,14 @@ public class MainActivity extends Activity {
                     16, installed ? 0xFF8EF0B4 : 0xFFFFD27D, true);
             card.addView(status, matchWrap());
             TextView path = text(installed
-                            ? "Folder firmware os0 dan vs0 sudah tersedia."
-                            : "Pilih firmware resmi berformat .PUP untuk menjalankan installer Vita3K.",
+                            ? "Firmware utama os0/vs0 tersedia. Paket font sa0 dan data preinst pd0 dapat dipasang menyusul."
+                            : "Pasang PUP firmware utama terlebih dahulu. PUP font sa0 dan preinst pd0 dapat dipasang satu per satu setelahnya.",
                     12, COLOR_MUTED, false);
             LinearLayout.LayoutParams pathParams = matchWrap();
             pathParams.topMargin = dp(8);
             card.addView(path, pathParams);
 
-            TextView choose = wizardButton(installed ? "GANTI / PASANG FIRMWARE (.PUP)" : "PILIH FILE FIRMWARE (.PUP)", true);
+            TextView choose = wizardButton(installed ? "PASANG / TAMBAH PAKET PUP (.PUP)" : "PILIH FIRMWARE UTAMA (.PUP)", true);
             LinearLayout.LayoutParams chooseParams = matchWrap();
             chooseParams.topMargin = dp(18);
             card.addView(choose, chooseParams);
@@ -549,17 +549,20 @@ public class MainActivity extends Activity {
         prefs.edit().putBoolean(RESULT_PENDING, false)
                 .putBoolean(FIRMWARE_INSTALL_RUNNING, false).apply();
         boolean firmwareDetected = isFirmwareInstalled();
+        boolean anyPupPartitionDetected = isAnyPupPartitionInstalled();
         if (!isSetupCompleted() && wizardStep == 1 && success && firmwareDetected) {
             wizardStep = 2;
             prefs.edit().putInt(SETUP_STEP, wizardStep).commit();
-        } else if (success && !firmwareDetected) {
-            message = "Installer melaporkan selesai, tetapi folder firmware os0/vs0 belum terdeteksi. Periksa log Vita3K.";
+        } else if (success && !anyPupPartitionDetected) {
+            message = "Installer melaporkan selesai, tetapi tidak ada partisi PUP (os0/vs0/sa0/pd0) yang terdeteksi. Periksa log Vita3K.";
         }
-        if (success && firmwareDetected) {
+        // Font-only and preinst-only PUP files are valid add-ons; they do not
+        // need to contain the main os0/vs0 pair to be reported as installed.
+        if (success && anyPupPartitionDetected) {
             Toast.makeText(this, message, Toast.LENGTH_LONG).show();
         } else {
             new AlertDialog.Builder(this)
-                    .setTitle("Instalasi firmware gagal")
+                    .setTitle("Instalasi paket PUP gagal")
                     .setMessage(message)
                     .setPositiveButton("OK", null)
                     .show();
@@ -987,13 +990,20 @@ public class MainActivity extends Activity {
     }
 
     private boolean isFirmwareInstalled() {
+        // The main firmware is complete only when both system partitions exist.
+        return isPartitionInstalled("os0") && isPartitionInstalled("vs0");
+    }
+
+    private boolean isAnyPupPartitionInstalled() {
+        return isPartitionInstalled("os0") || isPartitionInstalled("vs0")
+                || isPartitionInstalled("sa0") || isPartitionInstalled("pd0");
+    }
+
+    private boolean isPartitionInstalled(String partition) {
+        if (!"os0".equals(partition) && !"vs0".equals(partition)
+                && !"sa0".equals(partition) && !"pd0".equals(partition)) return false;
         File external = getExternalFilesDir(null);
-        if (external == null) return false;
-        // Vita3K's native Config::get_pref_path() resolves directly to the
-        // SDL Android external-files directory. install_pup() writes partitions
-        // to pref_path/os0 and pref_path/vs0 (not pref_path/vita/os0).
-        return directoryHasFiles(new File(external, "os0"))
-                && directoryHasFiles(new File(external, "vs0"));
+        return external != null && directoryHasFiles(new File(external, partition));
     }
 
     private boolean directoryHasFiles(File directory) {
