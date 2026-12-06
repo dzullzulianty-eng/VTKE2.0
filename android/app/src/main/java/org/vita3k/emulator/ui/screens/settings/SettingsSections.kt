@@ -211,6 +211,7 @@ internal fun SettingsCategoryBody(
     onPickCameraImage: (Boolean) -> Unit,
     onRequestRemoveCustomDriver: (String) -> Unit,
     isPerApp: Boolean,
+    isAssassinsCreedLiberation: Boolean = false,
     showCustomDriverManagement: Boolean = true,
     showCustomDriverSection: Boolean = showCustomDriverManagement,
     showTurboModeOption: Boolean = showCustomDriverManagement,
@@ -242,6 +243,7 @@ internal fun SettingsCategoryBody(
         SettingsCategory.Gpu -> GpuSettingsSection(
             cfg = cfg,
             isPerApp = isPerApp,
+            isAssassinsCreedLiberation = isAssassinsCreedLiberation,
             supportedMemoryMappingMask = supportedMemoryMappingMask,
             customDriverLoadStatus = customDriverLoadStatus,
             installedCustomDrivers = installedCustomDrivers,
@@ -441,6 +443,7 @@ private fun CoreSettingsSection(
 private fun GpuSettingsSection(
     cfg: EmulatorConfig,
     isPerApp: Boolean,
+    isAssassinsCreedLiberation: Boolean,
     supportedMemoryMappingMask: Int,
     customDriverLoadStatus: CustomDriverLoadStatus,
     installedCustomDrivers: List<String>,
@@ -463,10 +466,42 @@ private fun GpuSettingsSection(
             help = null,
             onShowHelp = onShowHelp
         ) {
-            FilledTonalButton(
-                onClick = {
-                    onUpdate {
-                        resolutionMultiplier = 0.5f
+            if (isPerApp && isAssassinsCreedLiberation) {
+                FilledTonalButton(
+                    onClick = {
+                        onUpdate {
+                            backendRenderer = "Vulkan"
+                            resolutionMultiplier = 1.0f
+                            highAccuracy = true
+                            disableSurfaceSync = false
+                            screenFilter = "Nearest"
+                            anisotropicFiltering = 1
+                            asyncPipelineCompilation = true
+                            shaderCache = true
+                            textureCache = true
+                            exportTextures = false
+                            importTextures = false
+                            spirvShader = false
+                            turboMode = false
+                            showCompileShaders = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.settings_gpu_apply_ac3_profile))
+                }
+                Text(
+                    text = stringResource(R.string.settings_gpu_apply_ac3_profile_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (!isAssassinsCreedLiberation) {
+                FilledTonalButton(
+                    onClick = {
+                        onUpdate {
+                            resolutionMultiplier = 0.5f
                         highAccuracy = false
                         screenFilter = "Nearest"
                         anisotropicFiltering = 1
@@ -481,11 +516,13 @@ private fun GpuSettingsSection(
             ) {
                 Text(stringResource(R.string.settings_gpu_apply_lite_profile))
             }
+            if (!isAssassinsCreedLiberation) {
             Text(
                 text = stringResource(R.string.settings_gpu_apply_lite_profile_desc),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            }
 
             val backendTitle = stringResource(R.string.settings_gpu_backend)
             val backendHelp = helpEntry(backendTitle, stringResource(R.string.settings_gpu_backend_desc))
