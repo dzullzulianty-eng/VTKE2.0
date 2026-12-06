@@ -18,11 +18,17 @@ download_android_strings android/app/src/main/res
 
 chmod +x android/gradlew
 
-if [[ -e "${SIGNING_STORE_PATH:-}" ]]; then
-    BUILD_TYPE="Release"
-else
-    BUILD_TYPE="Reldebug"
-fi
+# Release is the default so Android native code uses full compiler
+# optimizations and the APK can use R8/resource shrinking. Override with
+# ANDROID_BUILD_TYPE=Reldebug when debugging is required.
+BUILD_TYPE="${ANDROID_BUILD_TYPE:-Release}"
+case "$BUILD_TYPE" in
+    Release|Reldebug|Debug) ;;
+    *)
+        echo "Unsupported ANDROID_BUILD_TYPE: $BUILD_TYPE (use Release, Reldebug, or Debug)" >&2
+        exit 1
+        ;;
+esac
 
 pushd android > /dev/null
 ./gradlew --stacktrace ":app:assemble${BUILD_TYPE}"
