@@ -480,7 +480,7 @@ void VKTextureCache::configure_texture(const SceGxmTexture &gxm_texture) {
 }
 
 // add an alpha channel to u8u8u8 textures
-static void *add_alpha_channel(const void *pixels, const uint32_t width, const uint32_t height, std::vector<uint8_t> &data) {
+static void *add_alpha_channel(const void *pixels, const uint32_t width, const uint32_t height, std::vector<uint8_t> &data, const uint8_t alpha_value) {
     data.resize(width * height * 4);
 
     const uint8_t *src = static_cast<const uint8_t *>(pixels);
@@ -490,8 +490,8 @@ static void *add_alpha_channel(const void *pixels, const uint32_t width, const u
             dst[0] = src[0];
             dst[1] = src[1];
             dst[2] = src[2];
-            // set 1.0 as the alpha channel
-            dst[3] = 255;
+            // Set the alpha channel to +1.0 for the destination format.
+            dst[3] = alpha_value;
 
             src += 3;
             dst += 4;
@@ -518,8 +518,10 @@ void VKTextureCache::upload_texture_impl(SceGxmTextureBaseFormat base_format, ui
     const void *text_data = pixels;
     std::vector<uint8_t> temp_data;
     if (base_format == SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8 || base_format == SCE_GXM_TEXTURE_BASE_FORMAT_S8S8S8) {
-        text_data = add_alpha_channel(pixels, pixels_per_stride, height, temp_data);
-        base_format = (base_format == SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8) ? SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8U8 : SCE_GXM_TEXTURE_BASE_FORMAT_S8S8S8S8;
+        const bool is_signed_format = base_format == SCE_GXM_TEXTURE_BASE_FORMAT_S8S8S8;
+        // UNORM +1.0 is 255; SNORM +1.0 is the maximum positive value, 127.
+        text_data = add_alpha_channel(pixels, pixels_per_stride, height, temp_data, is_signed_format ? 127 : 255);
+        base_format = is_signed_format ? SCE_GXM_TEXTURE_BASE_FORMAT_S8S8S8S8 : SCE_GXM_TEXTURE_BASE_FORMAT_U8U8U8U8;
     }
 
     vk::DeviceSize upload_size;
