@@ -156,6 +156,7 @@ object AndroidDiagnostics {
         if (!file.isFile || !file.canRead()) return ""
         return runCatching {
             FileInputStream(file).use { input ->
+                val omitted = file.length() > maxBytes
                 var remaining = (file.length() - maxBytes).coerceAtLeast(0L)
                 while (remaining > 0L) {
                     val skipped = input.skip(remaining)
@@ -163,7 +164,7 @@ object AndroidDiagnostics {
                     remaining -= skipped
                 }
                 val content = input.readBytes().toString(Charsets.UTF_8)
-                if (remaining > 0L) "[...earlier log bytes omitted...]\n" + content else content
+                if (omitted) "[...earlier log bytes omitted...]\n" + content else content
             }
         }.getOrDefault("")
     }
