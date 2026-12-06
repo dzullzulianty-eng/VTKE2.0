@@ -37,7 +37,6 @@
 #include <xxhash.h>
 
 #include <algorithm>
-#include <system_error>
 
 namespace renderer::vulkan {
 
@@ -372,17 +371,11 @@ void PipelineCache::read_pipeline_cache() {
         .pInitialData = pipeline_data.data()
     };
 
-    vk::PipelineCache loaded_cache;
-    try {
-        // Keep the valid empty cache created by init if driver data is stale or corrupt.
-        loaded_cache = state.device.createPipelineCache(cache_info);
-    } catch (const std::system_error &error) {
-        if (error.code().value() == VK_ERROR_INVALID_PIPELINE_CACHE_DATA) {
-            LOG_WARN("Saved Vulkan pipeline cache is incompatible or corrupted; rebuilding it.");
-            return;
-        }
-        throw;
-    }
+    // Standard Vulkan ignores incompatible pipeline-cache data when creating a cache.
+    // VK_ERROR_INVALID_PIPELINE_CACHE_DATA is a Vulkan SC result, not a standard
+    // Vulkan VkResult, so it is not available in the Android Vulkan headers.
+    // Keep genuine Vulkan allocation/device errors visible to the caller.
+    vk::PipelineCache loaded_cache = state.device.createPipelineCache(cache_info);
 
     state.device.destroyPipelineCache(pipeline_cache);
     pipeline_cache = loaded_cache;
