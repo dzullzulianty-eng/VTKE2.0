@@ -581,7 +581,7 @@ static bool pup_exfat_walk(std::ifstream &img, uint64_t image_size,
 
         PUPExFATFileInfo info{};
         img.read(reinterpret_cast<char *>(&info), sizeof(info));
-        if (!img || info.type != 0xC0 || info.name_length == 0 || info.name_length > 255)
+        if (!img || info.type != 0xC0 || info.name_length == 0)
             return false;
         consumed += sizeof(info);
 
@@ -597,9 +597,17 @@ static bool pup_exfat_walk(std::ifstream &img, uint64_t image_size,
             for (size_t c = 0; c < count; ++c)
                 wide_name.push_back(static_cast<wchar_t>(name_entry.name[c]));
         }
-        if (wide_name.size() != info.name_length) return false;
+        if (wide_name.size() != info.name_length || wide_name == L"." || wide_name == L".."
+                || wide_name.find(L'/') != std::wstring::npos
+                || wide_name.find(L'\\') != std::wstring::npos
+                || wide_name.find(L'\0') != std::wstring::npos)
+            return false;
 
-        const fs::path child_relative = relative_dir / fs::path(wide_name);
+        const fs::path name_component(wide_name);
+        if (name_component.is_absolute() || name_component.has_root_name()
+                || name_component.has_root_directory())
+            return false;
+        const fs::path child_relative = relative_dir / name_component;
         const fs::path destination = output_root / child_relative;
         const std::streampos resume = img.tellg();
         if (entry.attrib & 0x10) {
