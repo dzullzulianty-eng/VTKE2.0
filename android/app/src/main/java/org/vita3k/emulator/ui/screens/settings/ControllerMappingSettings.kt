@@ -189,7 +189,7 @@ internal fun ControllerMappingSections(
     ) {
         SettingsSliderRow(
             title = stringResource(R.string.settings_controls_analog_multiplier),
-            valueLabel = stringResource(
+            valueLabel = formattedStringResource(
                 R.string.settings_controls_multiplier_value,
                 cfg.controllerAnalogMultiplier.coerceIn(0.1f, 2.0f)
             ),
