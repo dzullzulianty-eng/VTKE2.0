@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Process
 import android.util.Log
+import org.vita3k.emulator.data.AppStorage
 import java.io.File
 import java.io.FileInputStream
 import java.io.PrintWriter
