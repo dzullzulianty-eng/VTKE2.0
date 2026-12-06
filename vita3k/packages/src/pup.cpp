@@ -596,7 +596,6 @@ static bool pup_exfat_walk(std::ifstream &img, uint64_t image_size,
             const size_t count = std::min<size_t>(remaining, 15);
             for (size_t c = 0; c < count; ++c)
                 wide_name.push_back(static_cast<wchar_t>(name_entry.name[c]));
-            consumed += sizeof(name_entry);
         }
         if (wide_name.size() != info.name_length) return false;
 
