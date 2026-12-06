@@ -541,8 +541,19 @@ void VKTextureCache::upload_texture_impl(SceGxmTextureBaseFormat base_format, ui
         upload_size = pixels_per_stride * height * bytes_per_pixel;
     }
 
-    if (staging_buffer.used_so_far + upload_size > staging_buffer.buffer.size) {
-        LOG_ERROR("Staging buffer size left ({}) is too small for texture size {}!", staging_buffer.buffer.size - staging_buffer.used_so_far, upload_size);
+    const vk::DeviceSize staging_capacity = staging_buffer.buffer.size;
+    const vk::DeviceSize staging_used = staging_buffer.used_so_far;
+    const vk::DeviceSize staging_remaining =
+        staging_used <= staging_capacity ? staging_capacity - staging_used : 0;
+
+    // Compare against the remaining capacity instead of adding two sizes, which
+    // could wrap on malformed or unusually large texture dimensions.
+    if (upload_size > staging_remaining) {
+        LOG_ERROR(
+            "Skipping Vulkan texture upload: staging buffer has {} bytes left, requires {} "
+            "(format=0x{:X}, size={}x{}, stride={}, mip={}, face={})",
+            staging_remaining, upload_size, static_cast<uint32_t>(base_format),
+            width, height, pixels_per_stride, mip_index, face);
         return;
     }
 
