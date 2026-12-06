@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +52,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import org.vita3k.emulator.AndroidDiagnostics
 import org.vita3k.emulator.MainActivity
 import org.vita3k.emulator.R
 import org.vita3k.emulator.data.CustomDriverLoadStatus
@@ -86,6 +88,7 @@ fun SettingsRoute(
     onBack: () -> Unit
 ) {
     LaunchedEffect(titleId) {
+        AndroidDiagnostics.record("SETTINGS_OPEN scope=" + (titleId ?: "global"))
         if (!viewModel.isLoaded(titleId)) {
             viewModel.load(titleId)
         }
@@ -153,6 +156,21 @@ fun SettingsRoute(
 
     fun openUrl(url: String) {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
+
+    fun shareDiagnosticReport() {
+        val report = AndroidDiagnostics.buildReport(context)
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.settings_emulator_share_log))
+            putExtra(Intent.EXTRA_TEXT, report)
+        }
+        try {
+            AndroidDiagnostics.record("DIAGNOSTIC_REPORT_SHARE_REQUESTED")
+            context.startActivity(Intent.createChooser(shareIntent, context.getString(R.string.settings_emulator_share_log)))
+        } catch (error: Exception) {
+            AndroidDiagnostics.recordError("DIAGNOSTIC_REPORT_SHARE_FAILED", error)
+        }
     }
 
     LaunchedEffect(settingsLoaded, titleId, viewModel.hasCustomConfig) {
@@ -238,7 +256,7 @@ fun SettingsRoute(
                         } else {
                             Text(
                                 if (isPerApp && appName != null) {
-                                    stringResource(R.string.settings_custom_config_label, appName)
+                                    formattedStringResource(R.string.settings_custom_config_label, appName)
                                 } else {
                                     stringResource(R.string.settings_title)
                                 }
@@ -362,6 +380,7 @@ fun SettingsRoute(
                         overlayState = overlayState.copy(layout = OverlayStore.defaultLayout(context))
                     },
                     onShowHelp = { activeHelp = it },
+                    onShareDiagnosticReport = ::shareDiagnosticReport,
                 )
             }
         }
@@ -434,7 +453,7 @@ fun SettingsRoute(
             text = {
                 ApplyDialogDim()
                 Text(
-                    stringResource(
+                    formattedStringResource(
                         R.string.settings_confirm_delete_custom_config_message,
                         appName ?: titleId ?: ""
                     )
@@ -499,7 +518,7 @@ fun SettingsRoute(
             title = { Text(stringResource(R.string.settings_confirm_remove_custom_driver_title)) },
             text = {
                 ApplyDialogDim()
-                Text(stringResource(R.string.settings_confirm_remove_custom_driver_message, driverName))
+                Text(formattedStringResource(R.string.settings_confirm_remove_custom_driver_message, driverName))
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -553,7 +572,7 @@ fun SettingsRoute(
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.settings_restart_required_summary))
                     Text(
-                        stringResource(
+                        formattedStringResource(
                             R.string.settings_restart_required_message,
                             formatRestartRequiredSettings(context, settings)
                         )
@@ -614,6 +633,7 @@ private fun SettingsContentPane(
     onStartControlsEditor: (() -> Unit)?,
     onResetControlsLayout: (() -> Unit)?,
     onShowHelp: (SettingsHelpEntry) -> Unit,
+    onShareDiagnosticReport: () -> Unit,
 ) {
     Column(
         modifier = modifier
@@ -679,6 +699,20 @@ private fun SettingsContentPane(
                 connectedGamepads = connectedGamepads,
                 onShowHelp = onShowHelp
             )
+            if (selectedCategory == SettingsCategory.Debug) {
+                SettingsSectionCard(
+                    title = stringResource(R.string.settings_emulator_share_log),
+                    summary = stringResource(R.string.settings_emulator_share_log_desc),
+                    onShowHelp = onShowHelp
+                ) {
+                    Button(
+                        onClick = onShareDiagnosticReport,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.settings_emulator_share_log))
+                    }
+                }
+            }
         } else {
             SettingsSearchResults(
                 query = searchQuery,
