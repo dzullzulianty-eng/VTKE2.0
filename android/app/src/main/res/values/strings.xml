@@ -374,6 +374,8 @@
     <!-- Settings — GPU tab -->
     <string name="settings_gpu_renderer_section">Renderer</string>
     <string name="settings_gpu_image_quality">Image Quality</string>
+    <string name="settings_gpu_apply_lite_profile">Apply Lite Graphics Profile</string>
+    <string name="settings_gpu_apply_lite_profile_desc">Use 0.5x internal resolution (480 × 272), nearest-neighbour scaling and 1x anisotropic filtering. Texture import and export are disabled. Image quality will be lower to reduce GPU workload.</string>
     <string name="settings_gpu_textures_shaders">Textures and Shaders</string>
     <string name="settings_gpu_shaders">Shaders</string>
     <string name="settings_gpu_hacks">Hacks</string>
