@@ -181,7 +181,7 @@ internal fun OverlaySettingsRows(
         )
         SettingsSliderRow(
             title = stringResource(R.string.settings_controls_scale),
-            valueLabel = stringResource(R.string.settings_controls_percent_value, overlayConfig.overlayScale),
+            valueLabel = formattedStringResource(R.string.settings_controls_percent_value, overlayConfig.overlayScale),
             value = overlayConfig.overlayScale.toFloat(),
             onValueChange = {
                 onOverlayConfigChange(overlayConfig.copy(overlayScale = it.toInt()))
@@ -198,7 +198,7 @@ internal fun OverlaySettingsRows(
         )
         SettingsSliderRow(
             title = stringResource(R.string.settings_controls_opacity),
-            valueLabel = stringResource(R.string.settings_controls_percent_value, overlayConfig.overlayOpacity),
+            valueLabel = formattedStringResource(R.string.settings_controls_percent_value, overlayConfig.overlayOpacity),
             value = overlayConfig.overlayOpacity.toFloat(),
             onValueChange = {
                 onOverlayConfigChange(overlayConfig.copy(overlayOpacity = it.toInt()))
