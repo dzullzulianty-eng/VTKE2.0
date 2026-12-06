@@ -303,7 +303,7 @@ class AppsListViewModel(application: Application) : AndroidViewModel(application
 
         startupUpdateCheckStarted = true
         viewModelScope.launch {
-            val enabled = runCatching { NativeLib.getGlobalConfig().checkForUpdatesMode != 0 }.getOrDefault(true)
+            val enabled = runCatching { (NativeLib.getGlobalConfig()?.checkForUpdatesMode ?: 0) != 0 }.getOrDefault(false)
             if (enabled) {
                 checkForUpdates(manual = false)
             }
