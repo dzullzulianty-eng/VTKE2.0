@@ -1,0 +1,173 @@
+package org.vita3k.emulator
+
+import android.content.Context
+import android.os.Build
+import android.os.Process
+import android.util.Log
+import java.io.File
+import java.io.FileInputStream
+import java.io.PrintWriter
+import java.io.StringWriter
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.system.exitProcess
+
+/**
+ * Persists Android frontend events and uncaught Java/Kotlin exceptions.
+ * Native renderer diagnostics are written by Vita3K to vita3k.log.
+ */
+object AndroidDiagnostics {
+    private const val TAG = "Vita3K-Diagnostics"
+    private const val MAX_EVENT_LOG_BYTES = 512 * 1024L
+    private const val MAX_EVENT_TAIL_BYTES = 48 * 1024
+    private const val MAX_NATIVE_TAIL_BYTES = 180 * 1024
+    private const val MAX_CRASH_TAIL_BYTES = 64 * 1024
+    private val ioLock = Any()
+
+    @Volatile
+    private var appContext: Context? = null
+
+    @Volatile
+    private var activeGameId: String = ""
+
+    @JvmStatic
+    fun install(context: Context) {
+        val app = context.applicationContext
+        synchronized(ioLock) {
+            if (appContext != null) return
+            appContext = app
+            val previous = Thread.getDefaultUncaughtExceptionHandler()
+            Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+                writeCrashReport(app, thread, error)
+                try {
+                    if (previous != null) {
+                        previous.uncaughtException(thread, error)
+                    } else {
+                        Process.killProcess(Process.myPid())
+                        exitProcess(10)
+                    }
+                } catch (handlerError: Throwable) {
+                    Log.e(TAG, "Platform uncaught-exception handler failed after report was saved.", handlerError)
+                    Process.killProcess(Process.myPid())
+                    exitProcess(10)
+                }
+            }
+        }
+        record("PROCESS_START android=" + Build.VERSION.RELEASE +
+            " api=" + Build.VERSION.SDK_INT +
+            " device=" + Build.MANUFACTURER + " " + Build.MODEL)
+    }
+
+    @JvmStatic
+    fun setActiveGameId(gameId: String?) {
+        val normalized = gameId.orEmpty()
+        activeGameId = normalized
+        record(if (normalized.isBlank()) "GAME_ID_CLEARED" else "GAME_START titleId=" + normalized)
+    }
+
+    @JvmStatic
+    fun record(message: String) {
+        val line = timestamp() + " | " + message
+        Log.i(TAG, message)
+        val app = appContext ?: return
+        synchronized(ioLock) {
+            runCatching {
+                val directory = diagnosticsDirectory(app)
+                val file = File(directory, "frontend-events.log")
+                if (file.exists() && file.length() > MAX_EVENT_LOG_BYTES) {
+                    val previous = File(directory, "frontend-events.previous.log")
+                    previous.delete()
+                    file.renameTo(previous)
+                }
+                file.appendText(line + "\n", Charsets.UTF_8)
+            }.onFailure { Log.w(TAG, "Could not persist diagnostic event.", it) }
+        }
+    }
+
+    @JvmStatic
+    fun recordError(message: String, error: Throwable) {
+        Log.e(TAG, message, error)
+        val writer = StringWriter()
+        error.printStackTrace(PrintWriter(writer))
+        record(message + "\n" + writer.toString())
+    }
+
+    @JvmStatic
+    fun buildReport(context: Context): String {
+        val app = context.applicationContext
+        val nativeLog = File(AppStorage.storageRootPath(app), "vita3k.log")
+        val report = buildString {
+            appendLine("Vita3K Android diagnostic report")
+            appendLine("Generated: " + timestamp())
+            appendLine("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
+            appendLine("Device: " + Build.MANUFACTURER + " " + Build.MODEL)
+            appendLine("Active game in this process: " + activeGameId.ifBlank { "none recorded" })
+            appendLine("App package: " + app.packageName)
+            appendLine()
+            appendLine("===== Latest Java/Kotlin crash =====")
+            appendLine(readTail(File(diagnosticsDirectory(app), "crash_latest.txt"), MAX_CRASH_TAIL_BYTES)
+                .ifBlank { "No uncaught Java/Kotlin crash report has been recorded." })
+            appendLine()
+            appendLine("===== Android frontend events =====")
+            appendLine(readTail(File(diagnosticsDirectory(app), "frontend-events.log"), MAX_EVENT_TAIL_BYTES)
+                .ifBlank { "No frontend event log is available." })
+            appendLine()
+            appendLine("===== Vita3K native log (vita3k.log) =====")
+            appendLine(readTail(nativeLog, MAX_NATIVE_TAIL_BYTES)
+                .ifBlank { "vita3k.log is not available at: " + nativeLog.absolutePath })
+            appendLine()
+            appendLine("Note: Android native fatal-signal tombstones are managed by the OS. This report includes Vita3K's native log and cannot replace a full logcat/tombstone capture.")
+        }
+        return report.takeLast(MAX_NATIVE_TAIL_BYTES + MAX_EVENT_TAIL_BYTES + MAX_CRASH_TAIL_BYTES + 16 * 1024)
+    }
+
+    private fun writeCrashReport(context: Context, thread: Thread, error: Throwable) {
+        val writer = StringWriter()
+        error.printStackTrace(PrintWriter(writer))
+        val report = buildString {
+            appendLine("Vita3K Android uncaught exception")
+            appendLine("Timestamp: " + timestamp())
+            appendLine("Thread: " + thread.name + " (id=" + thread.id + ")")
+            appendLine("Android: " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ")")
+            appendLine("Device: " + Build.MANUFACTURER + " " + Build.MODEL)
+            appendLine("Active game: " + activeGameId.ifBlank { "unknown" })
+            appendLine()
+            append(writer.toString())
+        }
+        synchronized(ioLock) {
+            runCatching {
+                val directory = diagnosticsDirectory(context)
+                File(directory, "crash_latest.txt").writeText(report, Charsets.UTF_8)
+                File(directory, "frontend-events.log").appendText(
+                    timestamp() + " | FATAL_UNCAUGHT_EXCEPTION thread=" + thread.name +
+                        " gameId=" + activeGameId + "\n",
+                    Charsets.UTF_8
+                )
+            }.onFailure { Log.e(TAG, "Could not save the uncaught-exception report.", it) }
+        }
+        Log.e(TAG, "Uncaught exception report saved.", error)
+    }
+
+    private fun diagnosticsDirectory(context: Context): File =
+        File(context.filesDir, "diagnostics").apply { mkdirs() }
+
+    private fun readTail(file: File, maxBytes: Int): String {
+        if (!file.isFile || !file.canRead()) return ""
+        return runCatching {
+            FileInputStream(file).use { input ->
+                var remaining = (file.length() - maxBytes).coerceAtLeast(0L)
+                while (remaining > 0L) {
+                    val skipped = input.skip(remaining)
+                    if (skipped <= 0L) break
+                    remaining -= skipped
+                }
+                val content = input.readBytes().toString(Charsets.UTF_8)
+                if (remaining > 0L) "[...earlier log bytes omitted...]\n" + content else content
+            }
+        }.getOrDefault("")
+    }
+
+    private fun timestamp(): String =
+        SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date())
+}
