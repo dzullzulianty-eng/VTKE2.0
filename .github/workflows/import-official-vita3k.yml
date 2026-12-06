@@ -1,0 +1,25 @@
+name: Import official Vita3K source
+
+on:
+  push:
+    branches:
+      - bootstrap-vita3k-upstream
+
+permissions:
+  contents: write
+
+jobs:
+  import-upstream:
+    if: github.event.head_commit.message == 'Import official Vita3K upstream base'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Clone official Vita3K master
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          git clone --single-branch --branch master https://github.com/Vita3K/Vita3K.git "$RUNNER_TEMP/Vita3K-upstream"
+          cd "$RUNNER_TEMP/Vita3K-upstream"
+          git remote add target "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force target HEAD:refs/heads/official-vita3k-base
