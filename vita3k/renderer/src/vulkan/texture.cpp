@@ -543,8 +543,7 @@ void VKTextureCache::upload_texture_impl(SceGxmTextureBaseFormat base_format, ui
 
     const vk::DeviceSize staging_capacity = staging_buffer.buffer.size;
     const vk::DeviceSize staging_used = staging_buffer.used_so_far;
-    const vk::DeviceSize staging_remaining =
-        staging_used <= staging_capacity ? staging_capacity - staging_used : 0;
+    const vk::DeviceSize staging_remaining = staging_used <= staging_capacity ? staging_capacity - staging_used : 0;
 
     // Compare against the remaining capacity instead of adding two sizes, which
     // could wrap on malformed or unusually large texture dimensions.
