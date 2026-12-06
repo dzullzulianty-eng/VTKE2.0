@@ -117,7 +117,7 @@ public:
         hash_cache.invalidate_all();
     }
     uint64_t current_hash() const {
-        return current_info ? hash_cache.get(current_info->index) : 0;
+        return current_info ? hash_cache.get(static_cast<size_t>(current_info->index)) : 0;
     }
     YUVConversionCache yuv_conversion_cache;
     // use a separate sampler cache
