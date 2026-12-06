@@ -747,10 +747,10 @@ private fun GpuSettingsSection(
                 kotlin.math.abs(GPU_RESOLUTION_MULTIPLIERS[index] - cfg.resolutionMultiplier)
             } ?: 0
             val multiplier = GPU_RESOLUTION_MULTIPLIERS[selectedResolutionIndex]
-            val resolutionValueLabel = formattedStringResource(
-                R.string.settings_gpu_resolution_val,
-                String.format(java.util.Locale.ROOT, "%.2f", multiplier)
-            )
+            // This value is generated locally instead of using a formatted Android
+            // resource. That avoids a resource placeholder/type mismatch crashing Settings.
+            val resolutionValueLabel =
+                String.format(java.util.Locale.ROOT, "%.2f", multiplier) + "\u00D7"
             SettingsSliderRow(
                 title = stringResource(R.string.settings_gpu_resolution),
                 valueLabel = resolutionValueLabel,
