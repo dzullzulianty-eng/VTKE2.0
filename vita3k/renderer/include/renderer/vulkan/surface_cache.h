@@ -182,7 +182,11 @@ private:
     VKState &state;
 
     // only have 64 color surfaces and 64 depth surfaces allocated at most at a given time
+#if defined(__ANDROID__)
+    static constexpr uint32_t max_surfaces_allowed = 48;
+#else
     static constexpr uint32_t max_surfaces_allowed = 64;
+#endif
 
     std::map<Address, ColorSurfaceCacheInfo *> color_address_lookup;
 
