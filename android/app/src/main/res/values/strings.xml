@@ -374,6 +374,8 @@
     <!-- Settings — GPU tab -->
     <string name="settings_gpu_renderer_section">Renderer</string>
     <string name="settings_gpu_image_quality">Image Quality</string>
+    <string name="settings_gpu_apply_ac3_profile">Apply Assassin's Creed III Compatibility Profile</string>
+    <string name="settings_gpu_apply_ac3_profile_desc">Per-game test preset: Vulkan, native 960 × 544 resolution, High rendering accuracy, surface synchronization enabled, 1x anisotropic filtering. Prioritizes rendering correctness over speed; it does not guarantee the game is fully playable.</string>
     <string name="settings_gpu_apply_lite_profile">Apply Lite Graphics Profile</string>
     <string name="settings_gpu_apply_lite_profile_desc">Use 0.5x internal resolution (480 × 272), nearest-neighbour scaling and 1x anisotropic filtering. Texture import and export are disabled. Image quality will be lower to reduce GPU workload.</string>
     <string name="settings_gpu_textures_shaders">Textures and Shaders</string>
