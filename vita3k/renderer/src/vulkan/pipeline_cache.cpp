@@ -246,6 +246,12 @@ void PipelineCache::init(bool support_rasterized_order_access) {
     else
         nb_worker_threads = 1;
 
+#if defined(__ANDROID__)
+    // Keep CPU time available for the emulated game and Android UI.
+    // One or two compiler workers reduce scheduling pressure on mobile SoCs.
+    nb_worker_threads = std::min(nb_worker_threads, 2);
+#endif
+
     if (use_async_compilation) {
         // we could not initialize the worker threads previously
         use_async_compilation = false;
