@@ -88,6 +88,11 @@ private fun helpEntry(
 internal fun isVulkanBackend(backendRenderer: String): Boolean =
     backendRenderer.equals("Vulkan", ignoreCase = true)
 
+// Keep the existing quarter-step range and add an exact 420p-equivalent point.
+private val GPU_RESOLUTION_MULTIPLIERS = (
+    (2..32).map { it / 4f } + (420f / 544f)
+).sorted()
+
 private fun cameraSourceIndex(type: Int, id: String, availableCameras: List<String>): Int {
     return when {
         type == CAMERA_SOURCE_SOLID -> 0
@@ -523,6 +528,23 @@ private fun GpuSettingsSection(
                 )
             }
 
+            FilledTonalButton(
+                onClick = {
+                    onUpdate {
+                        // 420p from the Vita reference frame (960 × 544), preserving its aspect ratio.
+                        resolutionMultiplier = 420f / 544f
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(stringResource(R.string.settings_gpu_apply_420p))
+            }
+            Text(
+                text = stringResource(R.string.settings_gpu_apply_420p_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
             val backendTitle = stringResource(R.string.settings_gpu_backend)
             val backendHelp = helpEntry(backendTitle, stringResource(R.string.settings_gpu_backend_desc))
             val backendOptions = listOf("OpenGL", "Vulkan")
@@ -720,22 +742,36 @@ private fun GpuSettingsSection(
             help = null,
             onShowHelp = onShowHelp
         ) {
-            val sliderValue = (cfg.resolutionMultiplier * 4f).roundToInt().coerceIn(2, 32).toFloat()
-            val multiplier = sliderValue / 4f
-            SettingsSliderRow(
-                title = stringResource(R.string.settings_gpu_resolution),
-                valueLabel = stringResource(
+            val selectedResolutionIndex = GPU_RESOLUTION_MULTIPLIERS.indices.minByOrNull { index ->
+                kotlin.math.abs(GPU_RESOLUTION_MULTIPLIERS[index] - cfg.resolutionMultiplier)
+            } ?: 0
+            val multiplier = GPU_RESOLUTION_MULTIPLIERS[selectedResolutionIndex]
+            val is420p = kotlin.math.abs(multiplier - (420f / 544f)) < 0.0001f
+            val resolutionValueLabel = if (is420p) {
+                stringResource(
+                    R.string.settings_gpu_resolution_val_420p,
+                    (960 * multiplier).toInt(),
+                    (544 * multiplier).toInt()
+                )
+            } else {
+                stringResource(
                     R.string.settings_gpu_resolution_val,
                     (960 * multiplier).toInt(),
                     (544 * multiplier).toInt(),
                     String.format("%.2f", multiplier)
-                ),
-                value = sliderValue,
+                )
+            }
+            SettingsSliderRow(
+                title = stringResource(R.string.settings_gpu_resolution),
+                valueLabel = resolutionValueLabel,
+                value = selectedResolutionIndex.toFloat(),
                 onValueChange = { newValue ->
-                    onUpdate { resolutionMultiplier = newValue.roundToInt().coerceIn(2, 32) / 4f }
+                    val selectedIndex = newValue.roundToInt().coerceIn(0, GPU_RESOLUTION_MULTIPLIERS.lastIndex)
+                    val selectedMultiplier = GPU_RESOLUTION_MULTIPLIERS[selectedIndex]
+                    onUpdate { resolutionMultiplier = selectedMultiplier }
                 },
-                valueRange = 2f..32f,
-                steps = 29,
+                valueRange = 0f..GPU_RESOLUTION_MULTIPLIERS.lastIndex.toFloat(),
+                steps = GPU_RESOLUTION_MULTIPLIERS.size - 2,
                 help = SettingsHelpEntry(
                     title = stringResource(R.string.settings_gpu_resolution),
                     body = stringResource(R.string.settings_gpu_resolution_desc)
