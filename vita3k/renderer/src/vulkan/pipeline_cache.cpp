@@ -387,7 +387,7 @@ void PipelineCache::read_pipeline_cache() {
     state.device.destroyPipelineCache(pipeline_cache);
     pipeline_cache = loaded_cache;
     for (const uint64_t hash : cached_pipeline_hashes)
-        pipelines.try_emplace(hash, nullptr);
+        pipelines[hash] = nullptr;
 
     LOG_INFO("Pipeline cache read and loaded ({} pipeline hashes).", cached_pipeline_hashes.size());
 }
