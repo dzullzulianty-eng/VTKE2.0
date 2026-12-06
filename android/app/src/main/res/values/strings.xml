@@ -379,7 +379,7 @@
     <string name="settings_gpu_apply_lite_profile">Apply Lite Graphics Profile</string>
     <string name="settings_gpu_apply_lite_profile_desc">Use 0.5x internal resolution (480 × 272), nearest-neighbour scaling and 1x anisotropic filtering. Texture import and export are disabled. Image quality will be lower to reduce GPU workload.</string>
     <string name="settings_gpu_apply_420p">Apply 420p Performance Resolution</string>
-    <string name="settings_gpu_apply_420p_desc">Set internal rendering to about 741 × 420 (0.77× of the Vita 960 × 544 reference). This produces about 40% fewer pixels than native resolution while preserving aspect ratio, which may reduce GPU load. This changes resolution only. Save settings and restart emulation to apply; FPS still depends on the game, CPU, GPU driver and device temperature.</string>
+    <string name="settings_gpu_apply_420p_desc">Set internal rendering to about 741 × 420 (0.77× of the Vita 960 × 544 reference). This produces about 40 percent fewer pixels than native resolution while preserving aspect ratio, which may reduce GPU load. This changes resolution only. Save settings and restart emulation to apply; FPS still depends on the game, CPU, GPU driver and device temperature.</string>
     <string name="settings_gpu_textures_shaders">Textures and Shaders</string>
     <string name="settings_gpu_shaders">Shaders</string>
     <string name="settings_gpu_hacks">Hacks</string>
