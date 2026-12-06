@@ -43,7 +43,12 @@ struct YUVConversionCache {
 };
 
 enum class Backend : uint32_t;
+// Keep a smaller resident texture set on Android; LRU replacement remains transparent to games.
+#if defined(__ANDROID__)
+static constexpr size_t TextureCacheSize = 768;
+#else
 static constexpr size_t TextureCacheSize = 1024;
+#endif
 
 typedef std::array<uint32_t, 4> TextureGxmDataRepr;
 struct TextureCacheInfo {
