@@ -29,23 +29,33 @@ internal object AppRepository {
         Regex("""^\s*(Corresponding commit:|Vita3K Build:)""", RegexOption.IGNORE_CASE)
 
     @Volatile
-    private var nativeInitFailed = false
+    private var nativeInitCompleted = false
+
+    @Volatile
+    private var nativeInitSucceeded = false
 
     suspend fun initialize(storagePath: String): Boolean = withContext(Dispatchers.IO) {
-        nativeInitFailed = false
-        NativeLib.init(storagePath).also { success ->
-            nativeInitFailed = !success
+        nativeInitCompleted = false
+        nativeInitSucceeded = false
+        try {
+            NativeLib.init(storagePath).also { success ->
+                nativeInitSucceeded = success
+            }
+        } finally {
+            // Volatile publication ensures settings never polls a native pointer while
+            // the JNI initializer is still assigning the session state.
+            nativeInitCompleted = true
         }
     }
 
     suspend fun awaitInitialized(timeoutMs: Long = 60_000): Boolean {
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
-        while (!NativeLib.isInitialized()) {
-            if (nativeInitFailed || SystemClock.elapsedRealtime() >= deadline)
+        while (!nativeInitCompleted) {
+            if (SystemClock.elapsedRealtime() >= deadline)
                 return false
             delay(50)
         }
-        return true
+        return nativeInitSucceeded
     }
 
     suspend fun getAppVersion(): String = withContext(Dispatchers.IO) {
