@@ -21,12 +21,14 @@
 #include <renderer/texture_cache.h>
 
 #include <gxm/functions.h>
+#include <mem/functions.h>
 #include <mem/ptr.h>
 #include <util/align.h>
 #include <util/log.h>
 
 #include <algorithm>
 #include <cstring>
+#include <limits>
 #include <numeric>
 #if defined(__x86_64__) && !defined(__APPLE__)
 #include <xxh_x86dispatch.h>
@@ -774,8 +776,16 @@ void TextureCache::cache_and_bind_texture(const SceGxmTexture &gxm_texture, MemS
 
         configure = true;
         upload = true;
-        // only hash the first mips, assume no game would modify other mips (and faces) without modifying the first one
-        info->texture_size = gxm::texture_size_first_mip(gxm_texture);
+        // Hash the full mip chain so changes to lower-resolution levels invalidate the cache too.
+        info->texture_size = gxm::texture_size(gxm_texture);
+        const Address texture_address = gxm_texture.data_addr << 2;
+        const uint64_t texture_end = static_cast<uint64_t>(texture_address) + info->texture_size;
+        if (info->texture_size == 0
+            || texture_end > std::numeric_limits<Address>::max()
+            || !is_valid_addr_range(mem, texture_address, static_cast<Address>(texture_end))) {
+            // A malformed or partially mapped mip chain must not cause an out-of-range guest read.
+            info->texture_size = gxm::texture_size_first_mip(gxm_texture);
+        }
         // use the texture_repr representation, it contains everything we need and we can use it to erase the key
         // from texture_lookup later
         info->texture = std::bit_cast<SceGxmTexture>(texture_repr);
