@@ -586,14 +586,11 @@ jintArray make_restart_required_array(JNIEnv *env, const std::vector<config::Res
 }
 
 renderer::VulkanDeviceInfo *get_cached_default_vulkan_device_info(EmuEnvState *emuenv) {
-    if (!emuenv)
+    // Android bootstrap performs the default Vulkan probe once during initialization.
+    // Do not retry it from the settings screen when the driver returned no devices:
+    // some mobile Vulkan drivers are unstable when repeatedly enumerated.
+    if (!emuenv || !emuenv->vulkan_device_info)
         return nullptr;
-
-    const bool missing_default_probe = !emuenv->vulkan_device_info
-        || (emuenv->vulkan_device_info->gpu_names.size() <= 1 && emuenv->vulkan_device_info->mapping_method_masks.empty());
-
-    if (missing_default_probe)
-        emuenv->vulkan_device_info = std::make_unique<renderer::VulkanDeviceInfo>(renderer::enumerate_vulkan_devices());
 
     return emuenv->vulkan_device_info.get();
 }
@@ -610,7 +607,7 @@ int get_default_supported_memory_mapping_mask(EmuEnvState *emuenv) {
     return static_cast<int>(1 << 0);
 }
 
-bool default_gpu_is_mali(EmuEnvState *emuenv) {
+bool should_hide_custom_driver_options(EmuEnvState *emuenv) {
     std::string gpu_name;
     if (emuenv && emuenv->renderer && emuenv->backend_renderer == renderer::Backend::Vulkan) {
         gpu_name = std::string(emuenv->renderer->get_gpu_name());
@@ -622,7 +619,11 @@ bool default_gpu_is_mali(EmuEnvState *emuenv) {
     std::ranges::transform(gpu_name, gpu_name.begin(), [](unsigned char ch) {
         return static_cast<char>(std::tolower(ch));
     });
-    return gpu_name.find("mali") != std::string::npos;
+
+    // Custom Android drivers are only supported for Qualcomm Adreno.
+    // Fail closed when the GPU identity is unavailable instead of exposing
+    // driver controls that cannot be validated safely.
+    return gpu_name.empty() || gpu_name.find("mali") != std::string::npos;
 }
 
 } // namespace
@@ -807,8 +808,11 @@ Java_org_vita3k_emulator_NativeLib_getModulesList(JNIEnv *env, jclass, jobjectAr
 JNIEXPORT jint JNICALL
 Java_org_vita3k_emulator_NativeLib_getSupportedMemoryMappingMask(JNIEnv *env, jclass, jstring custom_driver_name_str) {
     const std::string custom_driver_name = custom_driver_name_str ? jstring_to_string(env, custom_driver_name_str) : std::string();
+    auto *emuenv = get_emuenv();
     if (custom_driver_name.empty())
-        return static_cast<jint>(get_default_supported_memory_mapping_mask(get_emuenv()));
+        return static_cast<jint>(get_default_supported_memory_mapping_mask(emuenv));
+    if (should_hide_custom_driver_options(emuenv))
+        return static_cast<jint>(1 << 0);
 
     const auto device_info = renderer::enumerate_vulkan_devices(custom_driver_name);
     if (device_info.mapping_method_masks.empty())
@@ -820,13 +824,26 @@ Java_org_vita3k_emulator_NativeLib_getSupportedMemoryMappingMask(JNIEnv *env, jc
 JNIEXPORT jintArray JNICALL
 Java_org_vita3k_emulator_NativeLib_getCustomDriverSupportInfo(JNIEnv *env, jclass, jstring custom_driver_name_str) {
     const std::string custom_driver_name = custom_driver_name_str ? jstring_to_string(env, custom_driver_name_str) : std::string();
+    auto *emuenv = get_emuenv();
     if (custom_driver_name.empty()) {
         jint values[2] = {
-            static_cast<jint>(get_default_supported_memory_mapping_mask(get_emuenv())),
+            static_cast<jint>(get_default_supported_memory_mapping_mask(emuenv)),
             0
         };
 
         jintArray result = env->NewIntArray(2);
+        if (!result)
+            return nullptr;
+        env->SetIntArrayRegion(result, 0, 2, values);
+        return result;
+    }
+
+    if (should_hide_custom_driver_options(emuenv)) {
+        // Unknown and Mali GPUs must not try to load/probe Adreno-only drivers.
+        jint values[2] = { static_cast<jint>(1 << 0), 2 };
+        jintArray result = env->NewIntArray(2);
+        if (!result)
+            return nullptr;
         env->SetIntArrayRegion(result, 0, 2, values);
         return result;
     }
@@ -845,7 +862,7 @@ Java_org_vita3k_emulator_NativeLib_getCustomDriverSupportInfo(JNIEnv *env, jclas
 
 JNIEXPORT jboolean JNICALL
 Java_org_vita3k_emulator_NativeLib_shouldShowCustomDriverOptions(JNIEnv *, jclass) {
-    return default_gpu_is_mali(get_emuenv()) ? JNI_FALSE : JNI_TRUE;
+    return should_hide_custom_driver_options(get_emuenv()) ? JNI_FALSE : JNI_TRUE;
 }
 
 JNIEXPORT jobjectArray JNICALL
