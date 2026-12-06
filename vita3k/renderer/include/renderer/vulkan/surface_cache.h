@@ -60,6 +60,9 @@ struct Framebuffer {
     vk::Framebuffer shader_interlock;
     // base color image used by the framebuffer
     vkutil::Image *base_image;
+    // intersection of the color and depth/stencil attachment extents
+    uint32_t width = 0;
+    uint32_t height = 0;
 };
 
 struct CastedTexture {
