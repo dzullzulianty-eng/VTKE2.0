@@ -400,7 +400,7 @@ void VKContext::start_render_pass(bool create_descriptor_set, bool maskupdate) {
     }
 
     // Vulkan render areas must stay inside both attachments of the active framebuffer.
-    if (current_fb_width != 0 && current_fb_height != 0) {
+    if (!maskupdate && current_fb_width != 0 && current_fb_height != 0) {
         const uint32_t offset_x = static_cast<uint32_t>(curr_renderpass_info.renderArea.offset.x);
         const uint32_t offset_y = static_cast<uint32_t>(curr_renderpass_info.renderArea.offset.y);
         const uint32_t available_width = current_fb_width - std::min(current_fb_width, offset_x);
