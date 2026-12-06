@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.vita3k.emulator.AndroidDiagnostics
 import org.vita3k.emulator.NativeLib
 import org.vita3k.emulator.R
 import org.vita3k.emulator.data.AppRepository
@@ -22,6 +23,7 @@ import org.vita3k.emulator.data.RestartRequiredSetting
 import org.vita3k.emulator.data.SettingsRepository
 import org.vita3k.emulator.data.SettingsSnapshot
 import org.vita3k.emulator.data.UiLanguages
+import java.util.IllegalFormatException
 
 data class SettingsOperationResult(
     val message: String,
@@ -35,8 +37,22 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     private fun initialConfig(): EmulatorConfig =
         if (NativeLib.isInitialized()) NativeLib.getDefaultConfig() ?: EmulatorConfig() else EmulatorConfig()
 
-    private fun str(resId: Int, vararg args: Any): String =
-        getApplication<Application>().getString(resId, *args)
+    private fun str(resId: Int, vararg args: Any): String {
+        val app = getApplication<Application>()
+        return try {
+            app.getString(resId, *args)
+        } catch (error: IllegalFormatException) {
+            val resourceName = runCatching { app.resources.getResourceEntryName(resId) }.getOrDefault(resId.toString())
+            AndroidDiagnostics.recordError(
+                "STRING_FORMAT_MISMATCH resource=" + resourceName +
+                    " argTypes=" + args.joinToString { it::class.java.simpleName },
+                error
+            )
+            runCatching { app.resources.getText(resId).toString() }
+                .getOrDefault("Settings operation failed.")
+                .replace(Regex("""%(?:\d+\$)?[-#+ 0,(<]*\d*(?:\.\d+)?[a-zA-Z%]"""), "<?>")
+        }
+    }
 
     private var loadJob: Job? = null
     private var memoryMappingRefreshJob: Job? = null
@@ -139,6 +155,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
+                AndroidDiagnostics.recordError("SETTINGS_LOAD_FAILED scope=" + (titleId ?: "global"), e)
                 if (loadRequestId == requestId) {
                     operationResult = SettingsOperationResult(
                         str(R.string.install_error_generic, e.message ?: ""),
