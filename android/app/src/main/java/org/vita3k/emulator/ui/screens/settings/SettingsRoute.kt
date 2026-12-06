@@ -93,7 +93,7 @@ fun SettingsRoute(
 
     val context = LocalContext.current
     val isPerApp = titleId != null
-    val isAssassinsCreedLiberation = titleId in setOf("PCSE00053", "PCSB00074", "PCSG00116")
+    val isAssassinsCreedLiberation = titleId != null && titleId in setOf("PCSE00053", "PCSB00074", "PCSG00116")
     val settingsLoaded = viewModel.isLoaded(titleId)
     val categories = remember(isPerApp) { settingsCategories(isPerApp) }
     val scrollState = rememberScrollState()
