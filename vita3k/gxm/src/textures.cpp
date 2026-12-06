@@ -372,8 +372,8 @@ uint32_t texture_size(const SceGxmTexture &texture) {
         uint32_t width = layout_width;
         uint32_t height = layout_height;
         uint32_t level = 0;
-        // Cube faces reserve the complete mip chain even when fewer levels are exposed.
-        while (width > 0 && height > 0 && (level < mip_count || is_cube)) {
+        // Each face contains exactly the mip levels declared by the guest texture.
+        while (width > 0 && height > 0 && level < mip_count) {
             const uint64_t padded_width = align(width, align_width);
             const uint64_t padded_height = align(height, align_height);
             const uint64_t mip_bytes = ((padded_width * padded_height) >> block_shift) * block_size;
