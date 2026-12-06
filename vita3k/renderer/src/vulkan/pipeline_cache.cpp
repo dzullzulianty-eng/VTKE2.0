@@ -37,6 +37,7 @@
 #include <xxhash.h>
 
 #include <algorithm>
+#include <system_error>
 
 namespace renderer::vulkan {
 
@@ -308,55 +309,87 @@ void PipelineCache::read_pipeline_cache() {
     const std::string pipeline_cache_name = fmt::format("pipeline-cache-vk{}.dat", shader::CURRENT_VERSION);
     const fs::path path = state.shaders_path / pipeline_cache_name;
 
+    std::error_code file_error;
+    const uintmax_t file_size = fs::file_size(path, file_error);
+    constexpr uintmax_t header_size = sizeof(uint32_t) + sizeof(size_t);
+    constexpr uintmax_t max_pipeline_cache_file_size = 256ULL * 1024ULL * 1024ULL;
+    constexpr size_t max_pipeline_hash_entries = 4'000'000;
+    if (file_error || file_size < header_size || file_size > max_pipeline_cache_file_size) {
+        LOG_WARN("Pipeline cache is missing, truncated, or too large; starting with an empty cache.");
+        return;
+    }
+
     std::ifstream pipeline_cache_file(path, std::ios::in | std::ios::binary);
     if (!pipeline_cache_file.is_open())
         return;
-
     LOG_INFO("Found pipeline cache, reading...");
 
-    pipeline_cache_file.seekg(0, std::ifstream::end);
-    size_t pipeline_size = pipeline_cache_file.tellg();
-    pipeline_cache_file.seekg(0);
-
-    if (pipeline_size < sizeof(uint32_t) + sizeof(size_t))
-        return;
-
-    // read the hashes
     auto read_integer = [&]<typename T>(T &val) {
         pipeline_cache_file.read(reinterpret_cast<char *>(&val), sizeof(T));
+        return static_cast<bool>(pipeline_cache_file);
     };
-    uint32_t magic_number;
-    read_integer(magic_number);
-    size_t nb_hashes;
-    read_integer(nb_hashes);
-    // safety check
-    size_t hashes_size = sizeof(magic_number) + sizeof(nb_hashes) + nb_hashes * sizeof(uint64_t);
-    if (magic_number != pipeline_cache_magic || pipeline_size < hashes_size) {
-        LOG_WARN("Pipeline cache is corrupted, ignoring it.");
-        pipeline_cache_file.close();
+
+    uint32_t magic_number = 0;
+    size_t nb_hashes = 0;
+    if (!read_integer(magic_number) || !read_integer(nb_hashes)) {
+        LOG_WARN("Pipeline cache header is incomplete; starting with an empty cache.");
         return;
     }
-    pipeline_size -= hashes_size;
 
-    // insert hashes with null pipeline
-    for (size_t i = 0; i < nb_hashes; i++) {
-        uint64_t hash;
-        read_integer(hash);
-        pipelines[hash] = nullptr;
+    const uintmax_t remaining_size = file_size - header_size;
+    if (magic_number != pipeline_cache_magic
+        || nb_hashes > max_pipeline_hash_entries
+        || nb_hashes > remaining_size / sizeof(uint64_t)) {
+        LOG_WARN("Pipeline cache header or hash count is invalid; ignoring the saved cache.");
+        return;
     }
 
-    std::vector<char> pipeline_data(pipeline_size);
-    pipeline_cache_file.read(pipeline_data.data(), pipeline_size);
+    const size_t hashes_size = nb_hashes * sizeof(uint64_t);
+    const size_t pipeline_data_size = static_cast<size_t>(remaining_size - hashes_size);
+    if (pipeline_data_size == 0) {
+        LOG_WARN("Pipeline cache contains no driver data; ignoring the saved cache.");
+        return;
+    }
+
+    std::vector<uint64_t> cached_pipeline_hashes(nb_hashes);
+    for (auto &hash : cached_pipeline_hashes) {
+        if (!read_integer(hash)) {
+            LOG_WARN("Pipeline cache hash list is truncated; ignoring the saved cache.");
+            return;
+        }
+    }
+
+    std::vector<char> pipeline_data(pipeline_data_size);
+    pipeline_cache_file.read(pipeline_data.data(), static_cast<std::streamsize>(pipeline_data_size));
+    if (!pipeline_cache_file || static_cast<size_t>(pipeline_cache_file.gcount()) != pipeline_data_size) {
+        LOG_WARN("Pipeline cache driver data is truncated; ignoring the saved cache.");
+        return;
+    }
     pipeline_cache_file.close();
 
     vk::PipelineCacheCreateInfo cache_info{
-        .initialDataSize = pipeline_size,
+        .initialDataSize = pipeline_data_size,
         .pInitialData = pipeline_data.data()
     };
 
+    vk::PipelineCache loaded_cache;
+    try {
+        // Keep the valid empty cache created by init if driver data is stale or corrupt.
+        loaded_cache = state.device.createPipelineCache(cache_info);
+    } catch (const std::system_error &error) {
+        if (error.code().value() == VK_ERROR_INVALID_PIPELINE_CACHE_DATA) {
+            LOG_WARN("Saved Vulkan pipeline cache is incompatible or corrupted; rebuilding it.");
+            return;
+        }
+        throw;
+    }
+
     state.device.destroyPipelineCache(pipeline_cache);
-    pipeline_cache = state.device.createPipelineCache(cache_info);
-    LOG_INFO("Pipeline cache read and loaded");
+    pipeline_cache = loaded_cache;
+    for (const uint64_t hash : cached_pipeline_hashes)
+        pipelines.try_emplace(hash, nullptr);
+
+    LOG_INFO("Pipeline cache read and loaded ({} pipeline hashes).", cached_pipeline_hashes.size());
 }
 
 void PipelineCache::save_pipeline_cache() {

@@ -38,9 +38,25 @@ void call_activity(const char *name, const char *signature, Args... args) {
         return;
 
     jclass clazz = jni_env->GetObjectClass(activity);
+    if (!clazz) {
+        if (jni_env->ExceptionCheck())
+            jni_env->ExceptionClear();
+        jni_env->DeleteLocalRef(activity);
+        return;
+    }
+
     jmethodID method_id = jni_env->GetMethodID(clazz, name, signature);
-    if (method_id)
+    if (!method_id) {
+        if (jni_env->ExceptionCheck())
+            jni_env->ExceptionClear();
+    } else {
         jni_env->CallVoidMethod(activity, method_id, args...);
+        if (jni_env->ExceptionCheck()) {
+            LOG_WARN("Android Activity callback '{}' failed.", name);
+            jni_env->ExceptionDescribe();
+            jni_env->ExceptionClear();
+        }
+    }
 
     jni_env->DeleteLocalRef(clazz);
     jni_env->DeleteLocalRef(activity);
@@ -49,12 +65,39 @@ void call_activity(const char *name, const char *signature, Args... args) {
 int get_display_rotation() {
     JNIEnv *jni_env = reinterpret_cast<JNIEnv *>(SDL_GetAndroidJNIEnv());
     jobject activity = reinterpret_cast<jobject>(SDL_GetAndroidActivity());
+    if (!jni_env || !activity)
+        return 0;
+
     jclass clazz = jni_env->GetObjectClass(activity);
+    if (!clazz) {
+        if (jni_env->ExceptionCheck())
+            jni_env->ExceptionClear();
+        jni_env->DeleteLocalRef(activity);
+        return 0;
+    }
+
     jmethodID method_id = jni_env->GetMethodID(clazz, "getNativeDisplayRotation", "()I");
-    const int rotation = jni_env->CallIntMethod(activity, method_id);
+    if (!method_id) {
+        if (jni_env->ExceptionCheck())
+            jni_env->ExceptionClear();
+        jni_env->DeleteLocalRef(clazz);
+        jni_env->DeleteLocalRef(activity);
+        LOG_WARN_ONCE("Android display-rotation callback is unavailable; using rotation 0.");
+        return 0;
+    }
+
+    const jint rotation = jni_env->CallIntMethod(activity, method_id);
+    const bool call_failed = jni_env->ExceptionCheck();
+    if (call_failed)
+        jni_env->ExceptionClear();
+
     jni_env->DeleteLocalRef(clazz);
     jni_env->DeleteLocalRef(activity);
-    return rotation;
+    if (call_failed) {
+        LOG_WARN_ONCE("Android display-rotation callback failed; using rotation 0.");
+        return 0;
+    }
+    return static_cast<int>(rotation);
 }
 
 } // namespace
@@ -96,8 +139,12 @@ SDLMAIN_DECLSPEC int SDL_main(int argc, char *argv[]) {
             if (!jni_env)
                 return;
             jstring jgame_id = jni_env->NewStringUTF(game_id.c_str());
-            call_activity("setCurrentGameId", "(Ljava/lang/String;)V", jgame_id);
-            jni_env->DeleteLocalRef(jgame_id); },
+            if (jgame_id) {
+                call_activity("setCurrentGameId", "(Ljava/lang/String;)V", jgame_id);
+                jni_env->DeleteLocalRef(jgame_id);
+            } else if (jni_env->ExceptionCheck()) {
+                jni_env->ExceptionClear();
+            } },
         .on_guide_button = [] { call_activity("openPauseMenuFromController", "()V"); },
         .on_ime_changed = [] { ime::notify_ime_state_changed(); },
         .on_stop = [] { detach_overlay_virtual_controller(); },

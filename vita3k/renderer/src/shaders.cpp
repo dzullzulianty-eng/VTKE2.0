@@ -27,27 +27,52 @@
 #include <util/log.h>
 
 #include <string>
+#include <type_traits>
 #include <vector>
 
 namespace renderer {
 
 bool get_shaders_cache_hashs(State &renderer) {
     const std::string hash_file_name = fmt::format("hashs-{}.dat", (renderer.current_backend == Backend::OpenGL) ? "gl" : "vk");
+    const fs::path hash_file_path = renderer.shaders_path / hash_file_name;
+    renderer.shaders_cache_hashs.clear();
 
-    std::ifstream shaders_hashs(renderer.shaders_path / hash_file_name, std::ios::in | std::ios::binary);
+    std::error_code file_error;
+    const uintmax_t file_size = fs::file_size(hash_file_path, file_error);
+    constexpr uintmax_t header_size = sizeof(size_t) + 2 * sizeof(uint32_t);
+    constexpr uintmax_t entry_size = 2 * sizeof(Sha256Hash);
+    constexpr size_t max_shader_cache_entries = 1'000'000;
+
+    if (file_error)
+        return false;
+    if (file_size < header_size) {
+        LOG_WARN("Shader hash cache is truncated; it will be rebuilt.");
+        return false;
+    }
+
+    std::ifstream shaders_hashs(hash_file_path, std::ios::in | std::ios::binary);
     if (!shaders_hashs.is_open())
         return false;
 
-    renderer.shaders_cache_hashs.clear();
-    // Read size of hashes list
-    size_t size;
+    size_t size = 0;
+    uint32_t versionInFile = 0;
+    uint32_t features_mask = 0;
     shaders_hashs.read(reinterpret_cast<char *>(&size), sizeof(size));
+    shaders_hashs.read(reinterpret_cast<char *>(&versionInFile), sizeof(versionInFile));
+    shaders_hashs.read(reinterpret_cast<char *>(&features_mask), sizeof(features_mask));
+    if (!shaders_hashs) {
+        LOG_WARN("Shader hash cache header is incomplete; it will be rebuilt.");
+        return false;
+    }
 
-    // Check version of cache
-    uint32_t versionInFile;
-    shaders_hashs.read(reinterpret_cast<char *>(&versionInFile), sizeof(uint32_t));
-    uint32_t features_mask;
-    shaders_hashs.read(reinterpret_cast<char *>(&features_mask), sizeof(uint32_t));
+    const uintmax_t payload_size = file_size - header_size;
+    if (size > max_shader_cache_entries
+        || size > payload_size / entry_size
+        || static_cast<uintmax_t>(size) * entry_size != payload_size) {
+        LOG_WARN("Shader hash cache has an invalid entry count or length; it will be rebuilt.");
+        return false;
+    }
+
     if (versionInFile != shader::CURRENT_VERSION || features_mask != renderer.get_features_mask()) {
         shaders_hashs.close();
         fs::remove_all(renderer.shaders_path);
@@ -59,29 +84,21 @@ bool get_shaders_cache_hashs(State &renderer) {
         return false;
     }
 
-    if (renderer.current_backend == Backend::Vulkan) {
-        // Read the pipeline cache
+    if (renderer.current_backend == Backend::Vulkan)
         dynamic_cast<vulkan::VKState &>(renderer).pipeline_cache.read_pipeline_cache();
-    }
 
-    // Read Hashs info value
+    renderer.shaders_cache_hashs.reserve(size);
     for (size_t a = 0; a < size; a++) {
-        auto read = [&shaders_hashs]() {
-            Sha256Hash hash;
-
-            shaders_hashs.read(reinterpret_cast<char *>(hash.data()), sizeof(Sha256Hash));
-
-            return hash;
-        };
-
         ShadersHash hash;
-        hash.frag = read();
-        hash.vert = read();
-
+        shaders_hashs.read(reinterpret_cast<char *>(hash.frag.data()), sizeof(Sha256Hash));
+        shaders_hashs.read(reinterpret_cast<char *>(hash.vert.data()), sizeof(Sha256Hash));
+        if (!shaders_hashs) {
+            renderer.shaders_cache_hashs.clear();
+            LOG_WARN("Shader hash cache data is truncated; it will be rebuilt.");
+            return false;
+        }
         renderer.shaders_cache_hashs.push_back({ hash.frag, hash.vert });
     }
-
-    shaders_hashs.close();
 
     return !renderer.shaders_cache_hashs.empty();
 }
@@ -116,25 +133,30 @@ void save_shaders_cache_hashs(State &renderer, std::vector<ShadersHash> &shaders
 }
 
 static bool load_shader(const fs::path &shader_name, char **destination, std::size_t &size_read) {
+    constexpr std::size_t max_cached_shader_size = 32 * 1024 * 1024;
+    size_read = 0;
     std::ifstream is(shader_name, std::ifstream::binary);
-    if (!is) {
+    if (!is)
         return false;
-    }
 
     is.seekg(0, std::ifstream::end);
-    size_read = is.tellg();
-    is.seekg(0);
-
-    if (size_read == 0) {
+    const std::streampos end_position = is.tellg();
+    if (end_position == std::streampos(-1) || end_position <= std::streampos(0))
         return false;
-    }
 
-    if (destination == nullptr) {
+    const std::streamoff file_size = static_cast<std::streamoff>(end_position);
+    if (file_size <= 0 || static_cast<uintmax_t>(file_size) > max_cached_shader_size)
+        return false;
+
+    size_read = static_cast<std::size_t>(file_size);
+    is.seekg(0, std::ifstream::beg);
+    if (!is)
+        return false;
+    if (destination == nullptr)
         return true;
-    }
 
-    is.read(*destination, size_read);
-    return true;
+    is.read(*destination, static_cast<std::streamsize>(size_read));
+    return is.good() && static_cast<std::size_t>(is.gcount()) == size_read;
 }
 
 static Sha256Hash get_shader_hash(const SceGxmProgram &program) {
@@ -146,14 +168,31 @@ template <typename R>
 static R load_shader_generic(const fs::path &shader_path) {
     std::size_t read_size = 0;
     R source;
+    if (!load_shader(shader_path, nullptr, read_size))
+        return source;
 
-    if (load_shader(shader_path, nullptr, read_size)) {
-        source.resize((read_size + sizeof(typename R::value_type) - 1) / sizeof(typename R::value_type));
-
-        char *dest_pointer = reinterpret_cast<char *>(source.data());
-        load_shader(shader_path, &dest_pointer, read_size);
+    if constexpr (std::is_same_v<typename R::value_type, uint32_t>) {
+        if (read_size % sizeof(uint32_t) != 0) {
+            LOG_WARN("Ignoring malformed SPIR-V cache file '{}': byte length is not word-aligned.", shader_path.string());
+            return source;
+        }
     }
 
+    source.resize(read_size / sizeof(typename R::value_type));
+    char *dest_pointer = reinterpret_cast<char *>(source.data());
+    if (!load_shader(shader_path, &dest_pointer, read_size)) {
+        source.clear();
+        LOG_WARN("Ignoring incomplete shader cache file '{}'.", shader_path.string());
+        return source;
+    }
+
+    if constexpr (std::is_same_v<typename R::value_type, uint32_t>) {
+        constexpr uint32_t spirv_magic = 0x07230203;
+        if (source.size() < 5 || source.front() != spirv_magic) {
+            source.clear();
+            LOG_WARN("Ignoring SPIR-V cache file '{}' with an invalid header.", shader_path.string());
+        }
+    }
     return source;
 }
 
