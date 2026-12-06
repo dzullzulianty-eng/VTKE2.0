@@ -188,8 +188,37 @@ bool USSETranslatorVisitor::vmov(
 
     LOG_DISASM("{}", disasm_str);
 
+    // Some F16 VMOV instructions copy packed 16-bit register lanes rather than
+    // converting floating-point values. Keep those lanes as integers to avoid
+    // interpreting arbitrary bit patterns as half-floats (NaNs included).
+    const auto holds_raw_lanes = [](const RegisterBank bank) {
+        return bank == RegisterBank::TEMP || bank == RegisterBank::PRIMATTR || bank == RegisterBank::SECATTR
+            || bank == RegisterBank::OUTPUT || bank == RegisterBank::INDEXED1 || bank == RegisterBank::INDEXED2;
+    };
+    bool raw_f16_lanes = move_data_type == DataType::F16
+        && (!is_conditional || compare_op != spv::OpAny)
+        && holds_raw_lanes(inst.opr.dest.bank)
+        && holds_raw_lanes(inst.opr.src1.bank)
+        && (!is_conditional || holds_raw_lanes(inst.opr.src2.bank));
+
+    for (int i = 0; i < 4; i++) {
+        if ((dest_mask & (1 << i))
+            && static_cast<int>(inst.opr.src1.swizzle[i]) >= static_cast<int>(SwizzleChannel::C_0)) {
+            raw_f16_lanes = false;
+        }
+    }
+
+    Operand move_src1 = inst.opr.src1;
+    Operand move_src2 = inst.opr.src2;
+    Operand move_dest = inst.opr.dest;
+    if (raw_f16_lanes) {
+        move_src1.type = DataType::UINT16;
+        move_src2.type = DataType::UINT16;
+        move_dest.type = DataType::UINT16;
+    }
+
     spv::Id source_to_compare_with_0 = spv::NoResult;
-    spv::Id source_1 = load(inst.opr.src1, dest_mask, src1_repeat_offset);
+    spv::Id source_1 = load(move_src1, dest_mask, src1_repeat_offset);
     spv::Id source_2 = spv::NoResult;
     spv::Id result = spv::NoResult;
 
@@ -200,7 +229,7 @@ bool USSETranslatorVisitor::vmov(
 
     if (is_conditional) {
         source_to_compare_with_0 = load(inst.opr.src0, dest_mask, src0_repeat_offset);
-        source_2 = load(inst.opr.src2, dest_mask, src2_repeat_offset);
+        source_2 = load(move_src2, dest_mask, src2_repeat_offset);
         spv::Id result_type = m_b.getTypeId(source_2);
         spv::Id v0_comp_type = is_test_unsigned ? m_b.makeUintType(32) : (is_test_signed ? m_b.makeIntType(32) : m_b.makeFloatType(32));
         spv::Id v0_type = utils::make_vector_or_scalar_type(m_b, v0_comp_type, m_b.getNumComponents(source_2));
@@ -269,7 +298,7 @@ bool USSETranslatorVisitor::vmov(
         result = source_1;
     }
 
-    store(inst.opr.dest, result, dest_mask, dest_repeat_offset);
+    store(raw_f16_lanes ? move_dest : inst.opr.dest, result, dest_mask, dest_repeat_offset);
 
     END_REPEAT()
 
