@@ -151,16 +151,9 @@ class InstallForegroundService : Service() {
             )
         }
 
+        // Main firmware and font are required. The pre-installed data package is
+        // optional according to FirmwareInstallState and must not block first launch.
         val packages = listOf(
-            BundledFirmwareAsset(
-                "http://dus01.psp2.update.playstation.net/update/psp2/image/2022_0209/pre_efd1ef6c1cc2fe92e72e9e783e421237/PSP2UPDAT.PUP?dest=us",
-                "PSP2UPDAT_PREINST.PUP",
-                getString(R.string.private_firmware_name_preinstall),
-                1 shl 0,
-                128_798_720L,
-                "339d1439eb329cfbd1a936f0a1563458e0555ef52975486b2844e24b6049e33e",
-                "dus01.psp2.update.playstation.net"
-            ),
             BundledFirmwareAsset(
                 "http://dsa01.psv.update.playstation.net/update/psv/image/2022_0209/rel_f2c7b12fe85496ec88a0391b514d6e3b/PSVUPDAT.PUP",
                 "PSVUPDAT.PUP",
@@ -178,9 +171,18 @@ class InstallForegroundService : Service() {
                 56_768_512L,
                 "f372d306a7f2711125bea29aa75cbcb1eb19724e9648478fba07b8d655b37344",
                 "dus01.psp2.update.playstation.net"
+            ),
+            BundledFirmwareAsset(
+                "http://dus01.psp2.update.playstation.net/update/psp2/image/2022_0209/pre_efd1ef6c1cc2fe92e72e9e783e421237/PSP2UPDAT.PUP?dest=us",
+                "PSP2UPDAT_PREINST.PUP",
+                getString(R.string.private_firmware_name_preinstall),
+                1 shl 0,
+                128_798_720L,
+                "339d1439eb329cfbd1a936f0a1563458e0555ef52975486b2844e24b6049e33e",
+                "dus01.psp2.update.playstation.net"
             )
         )
-        val expectedMask = packages.fold(0) { mask, asset -> mask or asset.componentMask }
+        val requiredMask = (1 shl 1) or (1 shl 2)
         val total = packages.size
 
         return try {
@@ -199,47 +201,67 @@ class InstallForegroundService : Service() {
                     continue
                 }
 
-                val downloadedPup = downloadOfficialFirmwarePackage(
-                    operationId = operationId,
-                    asset = asset,
-                    stageBase = stageBase,
-                    stageSpan = stageSpan
-                )
-
-                // Keep the verified PUP in app-private persistent storage. This avoids
-                // re-downloading large firmware files on retry and never removes PUPs.
-                InstallRepository.installFirmware(downloadedPup.absolutePath) { percent, _ ->
-                    val fraction = 0.12f + percent.coerceIn(0, 100) / 100f * 0.88f
-                    val overall = (stageBase + fraction * stageSpan).toInt()
-                    onProgress(
-                        operationId,
-                        overall,
-                        getString(R.string.private_firmware_installing, asset.label)
+                val optionalPackage = asset.componentMask == (1 shl 0)
+                try {
+                    val downloadedPup = downloadOfficialFirmwarePackage(
+                        operationId = operationId,
+                        asset = asset,
+                        stageBase = stageBase,
+                        stageSpan = stageSpan
                     )
-                }
 
-                installedMask = NativeLib.getFirmwareInstallStateMask()
-                if (installedMask and asset.componentMask == 0) {
-                    return InstallResult(
-                        status = InstallResultStatus.ERROR,
-                        message = getString(R.string.private_firmware_verify_failed, asset.label)
+                    // Keep verified PUPs in app-private persistent storage. Reuse them
+                    // on retry; never delete firmware packages automatically.
+                    InstallRepository.installFirmware(downloadedPup.absolutePath) { percent, _ ->
+                        val fraction = 0.12f + percent.coerceIn(0, 100) / 100f * 0.88f
+                        val overall = (stageBase + fraction * stageSpan).toInt()
+                        onProgress(
+                            operationId,
+                            overall,
+                            getString(R.string.private_firmware_installing, asset.label)
+                        )
+                    }
+
+                    installedMask = NativeLib.getFirmwareInstallStateMask()
+                    if (installedMask and asset.componentMask == 0) {
+                        if (optionalPackage) {
+                            android.util.Log.w(TAG, "Optional pre-installed firmware package was not verified.")
+                            continue
+                        }
+                        return InstallResult(
+                            status = InstallResultStatus.ERROR,
+                            message = getString(R.string.private_firmware_verify_failed, asset.label)
+                        )
+                    }
+                } catch (error: Exception) {
+                    if (!optionalPackage) {
+                        throw error
+                    }
+                    android.util.Log.w(
+                        TAG,
+                        "Optional pre-installed firmware package failed; continuing with required components.",
+                        error
                     )
                 }
             }
 
             val finalMask = NativeLib.getFirmwareInstallStateMask()
-            if (finalMask and expectedMask != expectedMask) {
+            if (finalMask and requiredMask != requiredMask) {
                 val missing = packages
-                    .filter { finalMask and it.componentMask == 0 }
+                    .filter { it.componentMask and requiredMask != 0 && finalMask and it.componentMask == 0 }
                     .joinToString { it.label }
                 InstallResult(
                     status = InstallResultStatus.ERROR,
                     message = getString(R.string.private_firmware_verify_all_failed, missing)
                 )
             } else {
+                val allPackagesInstalled = finalMask and (1 shl 0) != 0
                 InstallResult(
                     status = InstallResultStatus.SUCCESS,
-                    message = getString(R.string.private_firmware_all_complete)
+                    message = getString(
+                        if (allPackagesInstalled) R.string.private_firmware_all_complete
+                        else R.string.private_firmware_required_complete
+                    )
                 )
             }
         } catch (error: Exception) {

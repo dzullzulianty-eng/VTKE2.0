@@ -21,6 +21,7 @@
     <string name="private_firmware_verify_failed">Vita3K did not report %1$s as installed after the native installer completed.</string>
     <string name="private_firmware_verify_all_failed">Native firmware verification is incomplete. Missing components: %1$s</string>
     <string name="private_firmware_all_complete">All three PS Vita firmware components are installed and verified.</string>
+    <string name="private_firmware_required_complete">Main PS Vita firmware and font package are installed and verified. The pre-installed data package is optional.</string>
 
     <string name="startup_firmware_title">Menyiapkan sistem PS Vita</string>
     <string name="startup_firmware_body">Firmware resmi sedang diunduh dan dipasang untuk persiapan pertama. Aplikasi akan membuka dashboard impor setelah pemeriksaan selesai.</string>
