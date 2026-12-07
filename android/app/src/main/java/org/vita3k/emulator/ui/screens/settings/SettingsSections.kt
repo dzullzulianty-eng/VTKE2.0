@@ -474,6 +474,11 @@ private fun GpuSettingsSection(
                     onClick = {
                         onUpdate {
                             backendRenderer = "Vulkan"
+                            // Page Table has a known geometry corruption issue on Mali-G52.
+                            // Prefer Double Buffer only when the current device reports support.
+                            if ((supportedMemoryMappingMask and (1 shl 1)) != 0) {
+                                memoryMapping = "double-buffer"
+                            }
                             resolutionMultiplier = 1.0f
                             highAccuracy = true
                             disableSurfaceSync = false

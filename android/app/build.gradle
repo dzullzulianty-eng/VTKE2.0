@@ -26,8 +26,8 @@ android {
 		applicationId = "org.vita3k.emulator"
 		minSdk = 28
 		targetSdk = 37
-		versionCode = 22
-		versionName = "0.2.2"
+		versionCode = 23
+		versionName = "0.2.3"
 
 		ndk {
 			// Phone-focused build for 64-bit ARM devices (e.g. Helio G70/G88).
