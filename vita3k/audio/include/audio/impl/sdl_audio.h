@@ -50,6 +50,10 @@ struct SDLAudioOutPort : public AudioOutPort {
     SDLAudioAdapter &adapter;
     std::mutex mutex;
     std::condition_variable cond_var;
+    // Number of device pulls observed by SDL's stream callback.
+    std::atomic<uint32_t> pull_seq{ 0 };
+    // Estimated end time of audio already handed to the output device.
+    std::atomic<uint64_t> play_end_us{ 0 };
     SDLAudioOutPort(AudioStreamPtr stream, AudioAdapter &adapter)
         : stream(std::move(stream))
         , adapter(dynamic_cast<SDLAudioAdapter &>(adapter)) {}
