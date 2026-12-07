@@ -84,6 +84,7 @@ fun AppNavigation(
     val trophyRouteActive = isTrophyRoute(currentBackStackEntry?.destination?.route)
     var showArchiveSourceDialog by remember { mutableStateOf(false) }
     var showStandaloneLicenseDialog by remember { mutableStateOf(false) }
+    var automaticFirmwareBootstrapAttempted by remember { mutableStateOf(false) }
     val startDestination by produceState<String?>(initialValue = null, key1 = context) {
         value = if (AppStorage.isInitialSetupCompleted(context)) ROUTE_APPS_LIST else ROUTE_INITIAL_SETUP
     }
@@ -100,6 +101,25 @@ fun AppNavigation(
         if (installViewModel.completedInstallToken != 0L) {
             appsListViewModel.reloadAppsList()
             settingsViewModel.load(titleId = null, force = true)
+        }
+    }
+
+    LaunchedEffect(
+        appsListViewModel.initialized,
+        appsListViewModel.firmwareInstallState,
+        installViewModel.installing,
+        installViewModel.installResult
+    ) {
+        if (
+            BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED &&
+            appsListViewModel.initialized &&
+            !appsListViewModel.firmwareInstallState.isComplete &&
+            !automaticFirmwareBootstrapAttempted &&
+            !installViewModel.installing &&
+            installViewModel.installResult == null
+        ) {
+            automaticFirmwareBootstrapAttempted = true
+            installViewModel.installBundledFirmware()
         }
     }
 
@@ -244,24 +264,16 @@ fun AppNavigation(
                     popUpTo(ROUTE_INITIAL_SETUP) { inclusive = true }
                 }
             }
-            var automaticBootstrapAttempted by remember { mutableStateOf(false) }
-
             LaunchedEffect(
                 appsListViewModel.initialized,
-                appsListViewModel.firmwareInstallState,
-                installViewModel.installing,
-                installViewModel.installResult
+                appsListViewModel.firmwareInstallState
             ) {
-                if (BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED && appsListViewModel.initialized) {
-                    when {
-                        appsListViewModel.firmwareInstallState.isComplete -> completeSetup()
-                        !automaticBootstrapAttempted &&
-                            !installViewModel.installing &&
-                            installViewModel.installResult == null -> {
-                            automaticBootstrapAttempted = true
-                            installViewModel.installBundledFirmware()
-                        }
-                    }
+                if (
+                    BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED &&
+                    appsListViewModel.initialized &&
+                    appsListViewModel.firmwareInstallState.isComplete
+                ) {
+                    completeSetup()
                 }
             }
 
@@ -271,7 +283,6 @@ fun AppNavigation(
                 onInstallFirmware = {
                     if (BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED) {
                         if (!installViewModel.installing) {
-                            automaticBootstrapAttempted = true
                             installViewModel.installBundledFirmware()
                         }
                     } else {
