@@ -69,6 +69,7 @@ public class Emulator extends SDLActivity
 {
     private static final String TAG = "Vita3K";
     private static final long IME_RESTORE_DELAY_MS = 250L;
+    private final AndroidThermalController thermalController = new AndroidThermalController();
     public static final String EXTRA_TITLE_ID = "title_id";
     public static final String EXTRA_GAME_TITLE = "game_title";
     private static final String APP_RESTART_PARAMETERS = "AppStartParameters";
@@ -155,6 +156,7 @@ public class Emulator extends SDLActivity
     @Override
     protected SDLSurface createSDLSurface(Context context) {
         mSurface = new EmuSurface(context);
+        thermalController.setSurface(mSurface);
         mSurface.post(() -> {
             if (mSurface.getParent() instanceof ViewGroup) {
                 InputOverlay overlay = getmOverlay();
@@ -235,6 +237,7 @@ public class Emulator extends SDLActivity
     @Override
     protected void onResume() {
         super.onResume();
+        thermalController.onResume(this);
         AndroidDiagnostics.record("EMULATOR_ACTIVITY_RESUME gameId=" + currentGameId);
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME);
         refreshUiState(false);
@@ -259,6 +262,7 @@ public class Emulator extends SDLActivity
     protected void onPause() {
         AndroidDiagnostics.record("EMULATOR_ACTIVITY_PAUSE gameId=" + currentGameId);
         suspendForBackgroundIfNeeded();
+        thermalController.onPause();
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE);
         super.onPause();
     }
@@ -272,6 +276,7 @@ public class Emulator extends SDLActivity
     @Override
     protected void onDestroy() {
         AndroidDiagnostics.record("EMULATOR_ACTIVITY_DESTROY gameId=" + currentGameId);
+        thermalController.release();
         if (inputManager != null) {
             inputManager.unregisterInputDeviceListener(this);
         }

@@ -246,7 +246,7 @@ class AppsListViewModel(application: Application) : AndroidViewModel(application
                     appVersion = appVersion,
                     officialBuild = NativeLib.isOfficialBuild()
                 )
-                if (manual || result.status == UpdateCheckStatus.UpdateAvailable || result.status == UpdateCheckStatus.CustomBuildCanUpdate) {
+                if (manual || result.status == UpdateCheckStatus.UpdateAvailable) {
                     updateCheckResult = result
                 }
             } catch (cancelled: CancellationException) {
@@ -303,6 +303,11 @@ class AppsListViewModel(application: Application) : AndroidViewModel(application
 
         startupUpdateCheckStarted = true
         viewModelScope.launch {
+            // Custom/PR Android builds must not silently connect to the official
+            // Vita3K release endpoint or prompt users to replace this build.
+            val officialBuild = runCatching { NativeLib.isOfficialBuild() }.getOrDefault(false)
+            if (!officialBuild) return@launch
+
             val enabled = runCatching { (NativeLib.getGlobalConfig()?.checkForUpdatesMode ?: 0) != 0 }.getOrDefault(false)
             if (enabled) {
                 checkForUpdates(manual = false)

@@ -194,9 +194,13 @@ bool ScreenRenderer::setup() {
         state.deep_stencil_use = vk::Format::eD16Unorm;
     }
 
-    // preferred order : mailbox > fifo_relaxed > fifo > whatever
-    // the only drawback for mailbox is that it draws more power, so maybe on a portable device use something else
-    // this one should always be available
+#ifdef __ANDROID__
+    // FIFO applies display-synchronized back-pressure on Android. Avoid MAILBOX
+    // here: it can submit frames ahead of presentation and increase mobile power use.
+    // Vulkan guarantees FIFO support for a presentable surface.
+    present_mode = vk::PresentModeKHR::eFifo;
+#else
+    // Desktop preference: mailbox > fifo_relaxed > fifo > immediate.
     present_mode = vk::PresentModeKHR::eImmediate;
     const auto present_modes = state.physical_device.getSurfacePresentModesKHR(surface);
     for (const auto &mode : present_modes) {
@@ -215,6 +219,7 @@ bool ScreenRenderer::setup() {
             present_mode = mode;
         }
     }
+#endif
     LOG_INFO("Present mode: {}", vk::to_string(present_mode));
 
     create_render_pass();
