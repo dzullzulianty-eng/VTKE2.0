@@ -69,7 +69,7 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
   // is the overlay hidden because we didn't used it for long enough ?
   private boolean mShowingOverlay = true;
   // hide overlay manually while keeping the touch utility buttons available
-  private boolean mHideOverlayButtons = false;
+  private boolean mHideOverlayButtons = true;
 
   /**
    * Resizes a {@link Bitmap} by a given scale factor
@@ -171,8 +171,15 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
   }
 
   public void setState(int overlay_mask){
-    if(mOverlayMask != overlay_mask){
-      mOverlayMask = overlay_mask;
+    // Keep a small on-screen visibility control available whenever the virtual
+    // controller is enabled. The remaining game controls start hidden so that
+    // Vita game menus can receive direct touchscreen input.
+    int effectiveMask = overlay_mask == 0
+            ? 0
+            : overlay_mask | OVERLAY_MASK_HIDE_TOGGLE;
+
+    if(mOverlayMask != effectiveMask){
+      mOverlayMask = effectiveMask;
       invalidate();
     }
 
@@ -873,11 +880,16 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
 
   public void setIsInEditMode(boolean isInEditMode)
   {
+    boolean wasInEditMode = mIsInEditMode;
     mIsInEditMode = isInEditMode;
     if (mIsInEditMode) {
       mHideOverlayButtons = false;
       mShowingOverlay = true;
+    } else if (wasInEditMode) {
+      // Return to touch-first mode after leaving the controls editor.
+      mHideOverlayButtons = true;
     }
+    invalidate();
   }
 
   public boolean isInEditMode()
