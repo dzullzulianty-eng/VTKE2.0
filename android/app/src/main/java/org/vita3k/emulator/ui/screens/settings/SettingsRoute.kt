@@ -97,6 +97,13 @@ fun SettingsRoute(
     val context = LocalContext.current
     val isPerApp = titleId != null
     val isAssassinsCreedLiberation = titleId != null && titleId in setOf("PCSE00053", "PCSB00074", "PCSG00116")
+    val isAttackOnTitanWingsOfFreedom = titleId != null && titleId.uppercase() in setOf(
+        "PCSE00812", // USA
+        "PCSB00898", // Europe
+        "PCSG00762", // Japan
+        "PCSH00253", // Asia
+        "PCSH00257"  // Korea
+    )
     val settingsLoaded = viewModel.isLoaded(titleId)
     val categories = remember(isPerApp) { settingsCategories(isPerApp) }
     val scrollState = rememberScrollState()
@@ -346,6 +353,7 @@ fun SettingsRoute(
                     titleId = titleId,
                     isPerApp = isPerApp,
                     isAssassinsCreedLiberation = isAssassinsCreedLiberation,
+                    isAttackOnTitanWingsOfFreedom = isAttackOnTitanWingsOfFreedom,
                     viewModel = viewModel,
                     overlayConfig = overlayState.config,
                     supportedMemoryMappingMask = viewModel.supportedMemoryMappingMask,
@@ -605,6 +613,7 @@ private fun SettingsContentPane(
     titleId: String?,
     isPerApp: Boolean,
     isAssassinsCreedLiberation: Boolean,
+    isAttackOnTitanWingsOfFreedom: Boolean,
     viewModel: SettingsViewModel,
     overlayConfig: OverlayConfig,
     supportedMemoryMappingMask: Int,
@@ -687,6 +696,7 @@ private fun SettingsContentPane(
                 onRequestRemoveCustomDriver = onRequestRemoveCustomDriver,
                 isPerApp = isPerApp,
                 isAssassinsCreedLiberation = isAssassinsCreedLiberation,
+                isAttackOnTitanWingsOfFreedom = isAttackOnTitanWingsOfFreedom,
                 showCustomDriverManagement = viewModel.showCustomDriverOptions,
                 showTurboModeOption = viewModel.showCustomDriverOptions,
                 onClearAllCustomConfigs = onClearAllCustomConfigs,

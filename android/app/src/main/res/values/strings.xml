@@ -376,6 +376,8 @@
     <string name="settings_gpu_image_quality">Image Quality</string>
     <string name="settings_gpu_apply_ac3_profile">Apply Assassin\'s Creed III Compatibility Profile</string>
     <string name="settings_gpu_apply_ac3_profile_desc">Per-game test preset: Vulkan, native 960 × 544 resolution, High rendering accuracy, surface synchronization enabled, 1x anisotropic filtering, and Double Buffer memory mapping when supported. Double Buffer avoids a known Page Table geometry issue on Mali-G52; this does not guarantee the game is fully playable.</string>
+    <string name="settings_gpu_apply_aot_profile">Apply Attack on Titan: Wings of Freedom profile</string>
+    <string name="settings_gpu_apply_aot_profile_desc">Applies a game-only Vulkan compatibility baseline for all known regional Title IDs. Uses Dynarmic safe JIT, high rendering accuracy and supported Double Buffer mapping; falls back to Disabled mapping when unavailable. Keeps the current output resolution and selected GPU. Save the per-game settings and restart emulation. This is a starting profile, not a guarantee that every game issue is fixed.</string>
     <string name="settings_gpu_apply_lite_profile">Apply Lite Graphics Profile</string>
     <string name="settings_gpu_apply_lite_profile_desc">Use 0.5x internal resolution (480 × 272), nearest-neighbour scaling and 1x anisotropic filtering. Texture import and export are disabled. Image quality will be lower to reduce GPU workload.</string>
     <string name="settings_gpu_output_resolution">Output Resolution (Vulkan)</string>

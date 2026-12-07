@@ -215,6 +215,7 @@ internal fun SettingsCategoryBody(
     onRequestRemoveCustomDriver: (String) -> Unit,
     isPerApp: Boolean,
     isAssassinsCreedLiberation: Boolean = false,
+    isAttackOnTitanWingsOfFreedom: Boolean = false,
     showCustomDriverManagement: Boolean = true,
     showCustomDriverSection: Boolean = showCustomDriverManagement,
     showTurboModeOption: Boolean = showCustomDriverManagement,
@@ -247,6 +248,7 @@ internal fun SettingsCategoryBody(
             cfg = cfg,
             isPerApp = isPerApp,
             isAssassinsCreedLiberation = isAssassinsCreedLiberation,
+            isAttackOnTitanWingsOfFreedom = isAttackOnTitanWingsOfFreedom,
             supportedMemoryMappingMask = supportedMemoryMappingMask,
             customDriverLoadStatus = customDriverLoadStatus,
             installedCustomDrivers = installedCustomDrivers,
@@ -447,6 +449,7 @@ private fun GpuSettingsSection(
     cfg: EmulatorConfig,
     isPerApp: Boolean,
     isAssassinsCreedLiberation: Boolean,
+    isAttackOnTitanWingsOfFreedom: Boolean,
     supportedMemoryMappingMask: Int,
     customDriverLoadStatus: CustomDriverLoadStatus,
     installedCustomDrivers: List<String>,
@@ -505,7 +508,48 @@ private fun GpuSettingsSection(
                 )
             }
 
-            if (!isAssassinsCreedLiberation) {
+            if (isPerApp && isAttackOnTitanWingsOfFreedom) {
+                FilledTonalButton(
+                    onClick = {
+                        onUpdate {
+                            // Conservative Attack on Titan: Wings of Freedom baseline.
+                            // Keep CPU execution on Dynarmic's safe JIT path.
+                            cpuOpt = true
+                            backendRenderer = "Vulkan"
+                            highAccuracy = true
+                            resolutionMultiplier = 1.0f
+                            disableSurfaceSync = false
+                            screenFilter = "Nearest"
+                            anisotropicFiltering = 1
+                            // Only enable Double Buffer when this Vulkan device reports support.
+                            memoryMapping = if ((supportedMemoryMappingMask and (1 shl 1)) != 0) {
+                                "double-buffer"
+                            } else {
+                                "disabled"
+                            }
+                            vSync = true
+                            asyncPipelineCompilation = true
+                            shaderCache = true
+                            textureCache = true
+                            exportTextures = false
+                            importTextures = false
+                            spirvShader = false
+                            turboMode = false
+                            showCompileShaders = false
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.settings_gpu_apply_aot_profile))
+                }
+                Text(
+                    text = stringResource(R.string.settings_gpu_apply_aot_profile_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (!isAssassinsCreedLiberation && !isAttackOnTitanWingsOfFreedom) {
                 FilledTonalButton(
                     onClick = {
                         onUpdate {
