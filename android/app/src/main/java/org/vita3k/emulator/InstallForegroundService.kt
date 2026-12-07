@@ -199,38 +199,31 @@ class InstallForegroundService : Service() {
                     continue
                 }
 
-                var extractedFile: File? = null
-                try {
-                    extractedFile = downloadOfficialFirmwarePackage(
-                        operationId = operationId,
-                        asset = asset,
-                        stageBase = stageBase,
-                        stageSpan = stageSpan
+                val downloadedPup = downloadOfficialFirmwarePackage(
+                    operationId = operationId,
+                    asset = asset,
+                    stageBase = stageBase,
+                    stageSpan = stageSpan
+                )
+
+                // Keep the verified PUP in app-private persistent storage. This avoids
+                // re-downloading large firmware files on retry and never removes PUPs.
+                InstallRepository.installFirmware(downloadedPup.absolutePath) { percent, _ ->
+                    val fraction = 0.12f + percent.coerceIn(0, 100) / 100f * 0.88f
+                    val overall = (stageBase + fraction * stageSpan).toInt()
+                    onProgress(
+                        operationId,
+                        overall,
+                        getString(R.string.private_firmware_installing, asset.label)
                     )
+                }
 
-                    InstallRepository.installFirmware(extractedFile.absolutePath) { percent, _ ->
-                        val fraction = 0.12f + percent.coerceIn(0, 100) / 100f * 0.88f
-                        val overall = (stageBase + fraction * stageSpan).toInt()
-                        onProgress(
-                            operationId,
-                            overall,
-                            getString(R.string.private_firmware_installing, asset.label)
-                        )
-                    }
-
-                    installedMask = NativeLib.getFirmwareInstallStateMask()
-                    if (installedMask and asset.componentMask == 0) {
-                        return InstallResult(
-                            status = InstallResultStatus.ERROR,
-                            message = getString(R.string.private_firmware_verify_failed, asset.label)
-                        )
-                    }
-                } finally {
-                    extractedFile?.let { file ->
-                        if (file.exists() && !file.delete()) {
-                            android.util.Log.w(TAG, "Could not remove temporary bundled PUP: " + file.absolutePath)
-                        }
-                    }
+                installedMask = NativeLib.getFirmwareInstallStateMask()
+                if (installedMask and asset.componentMask == 0) {
+                    return InstallResult(
+                        status = InstallResultStatus.ERROR,
+                        message = getString(R.string.private_firmware_verify_failed, asset.label)
+                    )
                 }
             }
 
@@ -278,7 +271,7 @@ class InstallForegroundService : Service() {
             throw IOException("Firmware source host is not on the approved PlayStation allowlist.")
         }
 
-        val directory = File(cacheDir, "private-firmware")
+        val directory = File(filesDir, "private-firmware")
         if (!directory.exists() && !directory.mkdirs()) {
             throw IOException("Could not create the temporary firmware directory.")
         }

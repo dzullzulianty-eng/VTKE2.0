@@ -17,9 +17,11 @@ installer. It then verifies pd0, vs0, and sa0 through the native firmware-state
 mask. A progress notification and in-app progress UI are shown during download
 and installation.
 
-The packages are downloaded one at a time into app-private cache and deleted after
-each install attempt, including failed attempts. On later launches, installed components are detected
-using Vita3K's native state mask; no PUP picker or setup wizard is shown.
+The packages are downloaded one at a time into the app-private persistent
+`files/private-firmware` directory. Verified PUP files are retained after install
+attempts and reused on later retries when their exact size and SHA-256 still match.
+They are not deleted automatically. On later launches, installed components are
+detected using Vita3K's native state mask; no PUP picker or setup wizard is shown.
 
 The download endpoints use HTTP because the legacy Sony update CDN does not
 present a hostname-valid TLS certificate for these hostnames. To protect integrity,

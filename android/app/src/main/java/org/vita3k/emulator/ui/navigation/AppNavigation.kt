@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -18,7 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Surface
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -107,6 +110,20 @@ fun AppNavigation(
 
     ImmersiveLandscapeEffect(activity = activity, enabled = trophyRouteActive)
 
+    // Reset the one-shot launch gate when the whole app returns from the background.
+    // Switching between MainActivity and Emulator does not background the process,
+    // so returning from gameplay will not accidentally launch the game again.
+    DisposableEffect(Unit) {
+        val processLifecycle = ProcessLifecycleOwner.get().lifecycle
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_START) {
+                startupAutoLaunchChecked = false
+            }
+        }
+        processLifecycle.addObserver(observer)
+        onDispose { processLifecycle.removeObserver(observer) }
+    }
+
     fun retryAutomaticFirmwareSetup() {
         firmwareBootstrapFailed = false
         firmwareBootstrapStarted = false
@@ -175,6 +192,7 @@ fun AppNavigation(
     // Importing a game during this session does not auto-launch it; the next app
     // startup will find it and enter the game through the branded loading screen.
     LaunchedEffect(
+        startupAutoLaunchChecked,
         currentBackStackEntry?.destination?.route,
         appsListViewModel.initialized,
         appsListViewModel.loading,
@@ -437,66 +455,66 @@ fun AppNavigation(
                 }
                 else -> {
                     AppsListScreen(
-                apps = appsListViewModel.apps,
-                initialized = appsListViewModel.initialized,
-                loading = appsListViewModel.loading,
-                appVersion = appsListViewModel.appVersion,
-                searchQuery = appsListViewModel.searchQuery,
-                sortOption = appsListViewModel.sortOption,
-                viewMode = appsListViewModel.viewMode,
-                updateCheckInProgress = appsListViewModel.updateCheckInProgress,
-                updateCheckResult = appsListViewModel.updateCheckResult,
-                firmwareInstallState = appsListViewModel.firmwareInstallState,
-                actionInProgress = appsListViewModel.actionInProgress,
-                actionResultMessage = appsListViewModel.actionResultMessage,
-                selectionMode = appsListViewModel.selectionMode,
-                selectedAppIds = appsListViewModel.selectedAppIds,
-                resolveAvailableActions = { app -> appsListViewModel.getAvailableActions(app.titleId) },
-                onAppSelected = { app -> onAppLaunch(app) },
-                onRunAppAction = { app, action -> appsListViewModel.runAppAction(app, action) },
-                onPrepareAppActions = { app -> appsListViewModel.prepareAppActions(app) },
-                onShowAppInfo = { app -> appsListViewModel.showAppInfo(app) },
-                onToggleAppSelection = { app -> appsListViewModel.toggleAppSelection(app) },
-                onSetSelectionMode = { enabled -> appsListViewModel.updateSelectionMode(enabled) },
-                onSelectAllVisible = { appsListViewModel.selectAllVisibleApps() },
-                onRunBatchDeleteSelected = { appsListViewModel.runBatchDeleteSelected() },
-                onDismissActionResult = { appsListViewModel.dismissActionResult() },
-                onSearchChanged = { appsListViewModel.setSearch(it) },
-                onSortChanged = { appsListViewModel.setSort(it) },
-                onViewModeToggle = { appsListViewModel.toggleViewMode() },
-                onCheckForUpdates = { appsListViewModel.checkForUpdates() },
-                onDismissUpdateCheckResult = { appsListViewModel.dismissUpdateCheckResult() },
-                onRefresh = { appsListViewModel.refreshAppsList(syncCompatibility = true) },
-                onInstallClick = { installViewModel.showSheet() },
-                singleGameMode = true,
-                onImportAttackOnTitanZip = { requestAttackOnTitanZipPicker() },
-                onInstallFirmware = { requestInstallPicker(InstallType.FIRMWARE) },
-                onOpenSettings = {
-                    navController.navigate(ROUTE_SETTINGS) {
-                        launchSingleTop = true
-                    }
-                },
-                onOpenTrophyManager = {
-                    navController.navigate(ROUTE_TROPHIES) {
-                        launchSingleTop = true
-                    }
-                },
-                onOpenUserManagement = {
-                    navController.navigate(ROUTE_USER_MANAGEMENT) {
-                        launchSingleTop = true
-                    }
-                },
-                onOpenWelcomeScreen = {
-                    navController.navigate(ROUTE_INITIAL_SETUP_MANUAL) {
-                        launchSingleTop = true
-                    }
-                },
-                onOpenCustomConfig = { app ->
-                    navController.navigate(customConfigRoute(app.titleId, app.title)) {
-                        launchSingleTop = true
-                    }
-                },
-                    onCreateAppShortcut = onCreateAppShortcut
+                        apps = appsListViewModel.apps,
+                        initialized = appsListViewModel.initialized,
+                        loading = appsListViewModel.loading,
+                        appVersion = appsListViewModel.appVersion,
+                        searchQuery = appsListViewModel.searchQuery,
+                        sortOption = appsListViewModel.sortOption,
+                        viewMode = appsListViewModel.viewMode,
+                        updateCheckInProgress = appsListViewModel.updateCheckInProgress,
+                        updateCheckResult = appsListViewModel.updateCheckResult,
+                        firmwareInstallState = appsListViewModel.firmwareInstallState,
+                        actionInProgress = appsListViewModel.actionInProgress,
+                        actionResultMessage = appsListViewModel.actionResultMessage,
+                        selectionMode = appsListViewModel.selectionMode,
+                        selectedAppIds = appsListViewModel.selectedAppIds,
+                        resolveAvailableActions = { app -> appsListViewModel.getAvailableActions(app.titleId) },
+                        onAppSelected = { app -> onAppLaunch(app) },
+                        onRunAppAction = { app, action -> appsListViewModel.runAppAction(app, action) },
+                        onPrepareAppActions = { app -> appsListViewModel.prepareAppActions(app) },
+                        onShowAppInfo = { app -> appsListViewModel.showAppInfo(app) },
+                        onToggleAppSelection = { app -> appsListViewModel.toggleAppSelection(app) },
+                        onSetSelectionMode = { enabled -> appsListViewModel.updateSelectionMode(enabled) },
+                        onSelectAllVisible = { appsListViewModel.selectAllVisibleApps() },
+                        onRunBatchDeleteSelected = { appsListViewModel.runBatchDeleteSelected() },
+                        onDismissActionResult = { appsListViewModel.dismissActionResult() },
+                        onSearchChanged = { appsListViewModel.setSearch(it) },
+                        onSortChanged = { appsListViewModel.setSort(it) },
+                        onViewModeToggle = { appsListViewModel.toggleViewMode() },
+                        onCheckForUpdates = { appsListViewModel.checkForUpdates() },
+                        onDismissUpdateCheckResult = { appsListViewModel.dismissUpdateCheckResult() },
+                        onRefresh = { appsListViewModel.refreshAppsList(syncCompatibility = true) },
+                        onInstallClick = { installViewModel.showSheet() },
+                        singleGameMode = true,
+                        onImportAttackOnTitanZip = { requestAttackOnTitanZipPicker() },
+                        onInstallFirmware = { requestInstallPicker(InstallType.FIRMWARE) },
+                        onOpenSettings = {
+                            navController.navigate(ROUTE_SETTINGS) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenTrophyManager = {
+                            navController.navigate(ROUTE_TROPHIES) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenUserManagement = {
+                            navController.navigate(ROUTE_USER_MANAGEMENT) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenWelcomeScreen = {
+                            navController.navigate(ROUTE_INITIAL_SETUP_MANUAL) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onOpenCustomConfig = { app ->
+                            navController.navigate(customConfigRoute(app.titleId, app.title)) {
+                                launchSingleTop = true
+                            }
+                        },
+                        onCreateAppShortcut = onCreateAppShortcut
                     )
                 }
             }
