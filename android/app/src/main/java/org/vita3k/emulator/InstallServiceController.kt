@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 enum class InstallOperationType {
     FIRMWARE,
+    BUNDLED_FIRMWARE,
     PKG,
     ARCHIVE,
     ARCHIVE_FOLDER,
@@ -44,6 +45,13 @@ object InstallServiceController {
         start(context, InstallOperationType.FIRMWARE, context.getString(org.vita3k.emulator.R.string.install_status_firmware)) {
             putExtra(EXTRA_PATH, path)
         }
+
+    fun startBundledFirmware(context: Context): Long =
+        start(
+            context,
+            InstallOperationType.BUNDLED_FIRMWARE,
+            context.getString(org.vita3k.emulator.R.string.install_status_firmware)
+        ) {}
 
     fun startPkg(context: Context, path: String, zrif: String, licensePath: String?): Long =
         start(context, InstallOperationType.PKG, context.getString(org.vita3k.emulator.R.string.install_status_package)) {

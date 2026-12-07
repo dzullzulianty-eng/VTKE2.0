@@ -24,6 +24,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import org.vita3k.emulator.BuildConfig
 import org.vita3k.emulator.MainActivity
 import org.vita3k.emulator.data.AppStorage
 import org.vita3k.emulator.data.AppInfo
@@ -243,14 +244,55 @@ fun AppNavigation(
                     popUpTo(ROUTE_INITIAL_SETUP) { inclusive = true }
                 }
             }
+            var automaticBootstrapAttempted by remember { mutableStateOf(false) }
+
+            LaunchedEffect(
+                appsListViewModel.initialized,
+                appsListViewModel.firmwareInstallState,
+                installViewModel.installing,
+                installViewModel.installResult
+            ) {
+                if (BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED && appsListViewModel.initialized) {
+                    when {
+                        appsListViewModel.firmwareInstallState.isComplete -> completeSetup()
+                        !automaticBootstrapAttempted &&
+                            !installViewModel.installing &&
+                            installViewModel.installResult == null -> {
+                            automaticBootstrapAttempted = true
+                            installViewModel.installBundledFirmware()
+                        }
+                    }
+                }
+            }
 
             InitialSetupScreen(
                 firmwareInstallState = appsListViewModel.firmwareInstallState,
                 preferredLanguageIndex = settingsViewModel.config.sysLang,
-                onInstallFirmware = { requestInstallPicker(InstallType.FIRMWARE) },
+                onInstallFirmware = {
+                    if (BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED) {
+                        if (!installViewModel.installing) {
+                            automaticBootstrapAttempted = true
+                            installViewModel.installBundledFirmware()
+                        }
+                    } else {
+                        requestInstallPicker(InstallType.FIRMWARE)
+                    }
+                },
                 dismissLabel = stringResource(org.vita3k.emulator.R.string.initial_setup_skip),
-                onSkip = completeSetup,
-                onFinish = completeSetup
+                onSkip = {
+                    if (!BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED ||
+                        appsListViewModel.firmwareInstallState.isComplete
+                    ) {
+                        completeSetup()
+                    }
+                },
+                onFinish = {
+                    if (!BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED ||
+                        appsListViewModel.firmwareInstallState.isComplete
+                    ) {
+                        completeSetup()
+                    }
+                }
             )
         }
 

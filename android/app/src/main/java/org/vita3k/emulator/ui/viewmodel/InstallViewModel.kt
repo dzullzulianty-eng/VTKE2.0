@@ -113,6 +113,12 @@ class InstallViewModel(application: Application) : AndroidViewModel(application)
         InstallServiceController.startFirmware(getApplication(), path)
     }
 
+    fun installBundledFirmware() {
+        if (installing) return
+        InstallServiceController.clearResult()
+        InstallServiceController.startBundledFirmware(getApplication())
+    }
+
     fun onPkgPicked(path: String) {
         InstallServiceController.clearResult()
         pendingPkgLicensePath = null
