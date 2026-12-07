@@ -37,6 +37,8 @@
 #include <xxhash.h>
 
 #include <algorithm>
+#include <cstring>
+#include <iterator>
 
 namespace renderer::vulkan {
 
@@ -345,8 +347,9 @@ void PipelineCache::read_pipeline_cache() {
 
     const size_t hashes_size = nb_hashes * sizeof(uint64_t);
     const size_t pipeline_data_size = static_cast<size_t>(remaining_size - hashes_size);
-    if (pipeline_data_size == 0) {
-        LOG_WARN("Pipeline cache contains no driver data; ignoring the saved cache.");
+    constexpr size_t vulkan_cache_header_size = 32;
+    if (pipeline_data_size < vulkan_cache_header_size) {
+        LOG_WARN("Pipeline cache driver header is incomplete; ignoring the saved cache.");
         return;
     }
 
@@ -365,6 +368,43 @@ void PipelineCache::read_pipeline_cache() {
         return;
     }
     pipeline_cache_file.close();
+
+    // Vulkan pipeline cache header version one:
+    // headerSize, headerVersion, vendorID, deviceID, pipelineCacheUUID.
+    // Validate it before restoring our separate pipeline-hash list. If the
+    // driver/GPU changed, Vulkan may create an empty cache from the opaque data;
+    // restoring the old hashes in that case would force first-use compilation
+    // onto the render thread and reintroduce visible stutter.
+    const auto read_u32_le = [&pipeline_data](size_t offset) {
+        uint32_t value = 0;
+        for (size_t byte = 0; byte < sizeof(uint32_t); byte++) {
+            value |= static_cast<uint32_t>(
+                         static_cast<uint8_t>(pipeline_data[offset + byte]))
+                << (byte * 8);
+        }
+        return value;
+    };
+
+    const uint32_t header_size = read_u32_le(0);
+    const uint32_t header_version = read_u32_le(4);
+    const uint32_t vendor_id = read_u32_le(8);
+    const uint32_t device_id = read_u32_le(12);
+    const bool has_compatible_header =
+        header_size >= vulkan_cache_header_size
+        && header_size <= pipeline_data_size
+        && header_version == 1U
+        && vendor_id == state.physical_device_properties.vendorID
+        && device_id == state.physical_device_properties.deviceID
+        && std::memcmp(
+               pipeline_data.data() + 16,
+               std::data(state.physical_device_properties.pipelineCacheUUID),
+               VK_UUID_SIZE)
+            == 0;
+
+    if (!has_compatible_header) {
+        LOG_WARN("Pipeline cache belongs to a different or incompatible Vulkan driver; ignoring it.");
+        return;
+    }
 
     vk::PipelineCacheCreateInfo cache_info{
         .initialDataSize = pipeline_data_size,

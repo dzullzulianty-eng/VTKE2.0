@@ -1042,6 +1042,9 @@ void VKState::late_init(const Config &cfg, const std::string_view game_id, MemSt
 #endif
 
     pipeline_cache.init(support_rasterized_order_access);
+    // Restore the previous run's driver-compatible pipeline cache before the
+    // game starts. Without this call the cache is saved on exit but never reused.
+    pipeline_cache.read_pipeline_cache();
 
     texture_cache.init(true, texture_folder(), game_id);
 }
