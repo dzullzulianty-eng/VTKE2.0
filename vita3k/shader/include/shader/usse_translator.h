@@ -213,6 +213,7 @@ private:
     // TODO: Separate file for translator helpers?
     static size_t dest_mask_to_comp_count(Imm4 dest_mask);
 
+    bool m_store_raw_f16_lanes{ false };
     bool m_second_program{ false };
 
     spv::Id do_alu_op(Instruction &inst, const Imm4 source_mask, const Imm4 possible_dest_mask);

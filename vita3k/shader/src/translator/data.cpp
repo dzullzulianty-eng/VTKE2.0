@@ -210,11 +210,9 @@ bool USSETranslatorVisitor::vmov(
 
     Operand move_src1 = inst.opr.src1;
     Operand move_src2 = inst.opr.src2;
-    Operand move_dest = inst.opr.dest;
     if (raw_f16_lanes) {
         move_src1.type = DataType::UINT16;
         move_src2.type = DataType::UINT16;
-        move_dest.type = DataType::UINT16;
     }
 
     spv::Id source_to_compare_with_0 = spv::NoResult;
@@ -298,7 +296,9 @@ bool USSETranslatorVisitor::vmov(
         result = source_1;
     }
 
-    store(raw_f16_lanes ? move_dest : inst.opr.dest, result, dest_mask, dest_repeat_offset);
+    m_store_raw_f16_lanes = raw_f16_lanes;
+    store(inst.opr.dest, result, dest_mask, dest_repeat_offset);
+    m_store_raw_f16_lanes = false;
 
     END_REPEAT()
 
