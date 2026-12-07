@@ -7,6 +7,13 @@ on:
       - fix/android-autofirmware-bootstrap
     paths:
       - "android/**"
+      - "vita3k/**"
+      - "external/**"
+      - "data/**"
+      - "cmake/**"
+      - ".ci/**"
+      - "CMakeLists.txt"
+      - "vcpkg.json"
       - ".github/workflows/android-private-auto-firmware.yml"
   workflow_dispatch:
 
