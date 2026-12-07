@@ -203,7 +203,7 @@ object AndroidDiagnostics {
                     val trace = runCatching {
                         exit.traceInputStream?.use { input -> readLimitedBytes(input, MAX_NATIVE_TOMBSTONE_BYTES + 1) }
                     }.getOrNull()
-                    if (trace.isNullOrEmpty()) {
+                    if (trace == null || trace.isEmpty()) {
                         appendLine("  nativeTombstoneTrace=unavailable")
                     } else {
                         val truncated = trace.size > MAX_NATIVE_TOMBSTONE_BYTES
