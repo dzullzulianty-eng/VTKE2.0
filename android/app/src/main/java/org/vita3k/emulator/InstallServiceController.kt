@@ -10,6 +10,7 @@ import org.vita3k.emulator.ui.viewmodel.InstallResult
 import java.util.concurrent.atomic.AtomicLong
 
 enum class InstallOperationType {
+    BUNDLED_FIRMWARE,
     FIRMWARE,
     PKG,
     ARCHIVE,

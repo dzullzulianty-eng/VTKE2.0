@@ -49,7 +49,7 @@ internal fun AttackOnTitanDashboard(
     loading: Boolean,
     app: AppInfo?,
     firmwareInstallState: FirmwareInstallState,
-    missingFirmwareLabelResIds: List<Int>
+    missingFirmwareLabelResIds: List<Int>,
     onLaunch: (AppInfo) -> Unit,
     onImportGameZip: () -> Unit,
     onOpenGameSettings: (AppInfo) -> Unit,
