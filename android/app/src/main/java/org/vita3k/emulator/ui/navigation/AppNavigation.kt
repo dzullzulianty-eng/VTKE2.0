@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -90,6 +91,7 @@ fun AppNavigation(
     }
     val startupGame = appsListViewModel.apps.firstOrNull { AttackOnTitanGame.matches(it.titleId) }
     var startupAutoLaunchChecked by rememberSaveable { mutableStateOf(false) }
+    var startupAutoLaunchActive by remember { mutableStateOf(false) }
 
     ImmersiveLandscapeEffect(activity = activity, enabled = trophyRouteActive)
 
@@ -115,7 +117,15 @@ fun AppNavigation(
             startupAutoLaunchChecked = true
         } else if (appsListViewModel.firmwareInstallState.hasRequiredComponents) {
             startupAutoLaunchChecked = true
+            startupAutoLaunchActive = true
             onAppLaunch(startupGame)
+        }
+    }
+
+    LaunchedEffect(appsListViewModel.loading) {
+        // The launcher activity is revealed again after the emulator activity returns.
+        if (startupAutoLaunchActive && appsListViewModel.loading) {
+            startupAutoLaunchActive = false
         }
     }
 
@@ -296,7 +306,20 @@ fun AppNavigation(
         }
 
         composable(ROUTE_APPS_LIST) {
-            AppsListScreen(
+            if (startupAutoLaunchActive) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        CircularProgressIndicator()
+                    }
+                }
+            } else {
+                AppsListScreen(
                 apps = appsListViewModel.apps,
                 initialized = appsListViewModel.initialized,
                 loading = appsListViewModel.loading,
@@ -357,7 +380,8 @@ fun AppNavigation(
                     }
                 },
                 onCreateAppShortcut = onCreateAppShortcut
-            )
+                )
+            }
         }
 
         composable(route = ROUTE_TROPHIES) {
