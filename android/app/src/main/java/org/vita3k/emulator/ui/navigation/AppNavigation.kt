@@ -396,7 +396,9 @@ fun AppNavigation(
             }
 
             when {
-                BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED && !appsListViewModel.initialized -> {
+                BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED &&
+                    appsListViewModel.loading &&
+                    !appsListViewModel.initialized -> {
                     GameLaunchLoadingScreen(
                         title = "Menyiapkan Vita3K",
                         message = "Memeriksa sistem dan menyiapkan proses firmware pertama."
@@ -436,7 +438,9 @@ fun AppNavigation(
 
         composable(ROUTE_APPS_LIST) {
             when {
-                BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED && !appsListViewModel.initialized -> {
+                BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED &&
+                    appsListViewModel.loading &&
+                    !appsListViewModel.initialized -> {
                     GameLaunchLoadingScreen(
                         title = "Menyiapkan Vita3K",
                         message = "Memeriksa sistem dan menyiapkan proses firmware pertama."
