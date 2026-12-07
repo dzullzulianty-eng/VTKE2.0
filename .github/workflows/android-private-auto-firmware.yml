@@ -1,0 +1,61 @@
+name: Android private auto-firmware APK
+
+on:
+  push:
+    branches:
+      - android-global-graphics-optimization
+    paths:
+      - "android/**"
+      - ".github/workflows/android-private-auto-firmware.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-private-auto-firmware-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android:
+    name: Build ARM64 Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK, NDK and CMake
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-37.2" \
+            "build-tools;37.0.0" \
+            "ndk;30.0.16248370" \
+            "cmake;3.22.1"
+
+      - name: Build APK with automatic official firmware download
+        working-directory: android
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :app:assembleRelease \
+            -PprivateFirmwareBundle=true \
+            --no-daemon \
+            --stacktrace
+
+      - name: Upload personal-use APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: VTKE2-private-auto-firmware-android-arm64
+          path: android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 7

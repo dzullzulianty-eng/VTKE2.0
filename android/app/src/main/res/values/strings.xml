@@ -2,6 +2,26 @@
     <!-- App name -->
     <string name="app_name">Vita3K</string>
 
+    <!-- Private, local-only firmware bootstrap -->
+    <string name="private_firmware_initializing">Preparing the PS Vita system…</string>
+    <string name="private_firmware_preparing">Connecting to official PlayStation servers…</string>
+    <string name="private_firmware_bundle_not_enabled">Automatic firmware setup is not enabled in this APK.</string>
+    <string name="private_firmware_core_not_initialized">The Vita3K native core is not ready. Retry initialization before installing firmware.</string>
+    <string name="private_firmware_name_preinstall">Pre-installed system-data package</string>
+    <string name="private_firmware_name_main">Main PS Vita firmware</string>
+    <string name="private_firmware_name_font">PS Vita font package</string>
+    <string name="private_firmware_name_bundle">Private firmware bundle</string>
+    <string name="private_firmware_already_present">%1$s is already installed and verified.</string>
+    <string name="private_firmware_extracting">Preparing %1$s…</string>
+    <string name="private_firmware_downloading">Downloading %1$s from PlayStation…</string>
+    <string name="private_firmware_download_cached">Verified %1$s download is already cached.</string>
+    <string name="private_firmware_installing">Installing %1$s…</string>
+    <string name="private_firmware_asset_invalid">The downloaded file %1$s failed integrity verification or PUP validation.</string>
+    <string name="private_firmware_install_failed">Could not install %1$s: %2$s</string>
+    <string name="private_firmware_verify_failed">Vita3K did not report %1$s as installed after the native installer completed.</string>
+    <string name="private_firmware_verify_all_failed">Native firmware verification is incomplete. Missing components: %1$s</string>
+    <string name="private_firmware_all_complete">All three PS Vita firmware components are installed and verified.</string>
+
     <!-- Common actions -->
     <string name="action_ok">OK</string>
     <string name="action_cancel">Cancel</string>

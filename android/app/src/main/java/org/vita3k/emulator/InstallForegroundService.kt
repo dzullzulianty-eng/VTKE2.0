@@ -20,8 +20,27 @@ import org.vita3k.emulator.ui.viewmodel.DeleteSourceOption
 import org.vita3k.emulator.ui.viewmodel.InstallResult
 import org.vita3k.emulator.ui.viewmodel.InstallResultStatus
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
 class InstallForegroundService : Service() {
+    private data class BundledFirmwareAsset(
+        val downloadUrl: String,
+        val fileName: String,
+        val label: String,
+        val componentMask: Int,
+        val expectedSize: Long,
+        val expectedSha256: String,
+        val allowedHost: String
+    )
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var wakeLock: PowerManager.WakeLock? = null
     private var activeOperationId: Long = 0L
@@ -80,6 +99,7 @@ class InstallForegroundService : Service() {
         intent: Intent
     ): InstallResult = try {
         when (operationType) {
+            InstallOperationType.BUNDLED_FIRMWARE -> installBundledFirmware(operationId)
             InstallOperationType.FIRMWARE -> installFirmware(
                 operationId = operationId,
                 path = intent.getStringExtra(InstallServiceController.EXTRA_PATH).orEmpty()
@@ -110,6 +130,354 @@ class InstallForegroundService : Service() {
             status = InstallResultStatus.ERROR,
             message = getString(R.string.install_error_generic, e.message ?: "")
         )
+    }
+
+    /**
+     * Downloads the official firmware packages and installs any missing components.
+     * The native Vita3K state mask is authoritative; preferences are never used as
+     * proof of installation.
+     */
+    private suspend fun installBundledFirmware(operationId: Long): InstallResult {
+        if (!BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED) {
+            return InstallResult(
+                status = InstallResultStatus.ERROR,
+                message = getString(R.string.private_firmware_bundle_not_enabled)
+            )
+        }
+        if (!NativeLib.isInitialized()) {
+            return InstallResult(
+                status = InstallResultStatus.ERROR,
+                message = getString(R.string.private_firmware_core_not_initialized)
+            )
+        }
+
+        val packages = listOf(
+            BundledFirmwareAsset(
+                "http://dus01.psp2.update.playstation.net/update/psp2/image/2022_0209/pre_efd1ef6c1cc2fe92e72e9e783e421237/PSP2UPDAT.PUP?dest=us",
+                "PSP2UPDAT_PREINST.PUP",
+                getString(R.string.private_firmware_name_preinstall),
+                1 shl 0,
+                128_798_720L,
+                "339d1439eb329cfbd1a936f0a1563458e0555ef52975486b2844e24b6049e33e",
+                "dus01.psp2.update.playstation.net"
+            ),
+            BundledFirmwareAsset(
+                "http://dsa01.psv.update.playstation.net/update/psv/image/2022_0209/rel_f2c7b12fe85496ec88a0391b514d6e3b/PSVUPDAT.PUP",
+                "PSVUPDAT.PUP",
+                getString(R.string.private_firmware_name_main),
+                1 shl 1,
+                133_834_240L,
+                "6ef6dc8da6db026f28647713e473486d770087a605c52a8d751bfca7478386cf",
+                "dsa01.psv.update.playstation.net"
+            ),
+            BundledFirmwareAsset(
+                "http://dus01.psp2.update.playstation.net/update/psp2/image/2019_0924/sd_8b5f60b56c3da8365b973dba570c53a5/PSP2UPDAT.PUP?dest=us",
+                "PSP2UPDAT_FONT.PUP",
+                getString(R.string.private_firmware_name_font),
+                1 shl 2,
+                56_768_512L,
+                "f372d306a7f2711125bea29aa75cbcb1eb19724e9648478fba07b8d655b37344",
+                "dus01.psp2.update.playstation.net"
+            )
+        )
+        val expectedMask = packages.fold(0) { mask, asset -> mask or asset.componentMask }
+        val total = packages.size
+
+        return try {
+            var installedMask = NativeLib.getFirmwareInstallStateMask()
+
+            for ((index, asset) in packages.withIndex()) {
+                val stageBase = index * 100f / total
+                val stageSpan = 100f / total
+
+                if (installedMask and asset.componentMask != 0) {
+                    onProgress(
+                        operationId,
+                        ((index + 1) * 100) / total,
+                        getString(R.string.private_firmware_already_present, asset.label)
+                    )
+                    continue
+                }
+
+                var extractedFile: File? = null
+                try {
+                    extractedFile = downloadOfficialFirmwarePackage(
+                        operationId = operationId,
+                        asset = asset,
+                        stageBase = stageBase,
+                        stageSpan = stageSpan
+                    )
+
+                    InstallRepository.installFirmware(extractedFile.absolutePath) { percent, _ ->
+                        val fraction = 0.12f + percent.coerceIn(0, 100) / 100f * 0.88f
+                        val overall = (stageBase + fraction * stageSpan).toInt()
+                        onProgress(
+                            operationId,
+                            overall,
+                            getString(R.string.private_firmware_installing, asset.label)
+                        )
+                    }
+
+                    installedMask = NativeLib.getFirmwareInstallStateMask()
+                    if (installedMask and asset.componentMask == 0) {
+                        return InstallResult(
+                            status = InstallResultStatus.ERROR,
+                            message = getString(R.string.private_firmware_verify_failed, asset.label)
+                        )
+                    }
+                } finally {
+                    extractedFile?.let { file ->
+                        if (file.exists() && !file.delete()) {
+                            android.util.Log.w(TAG, "Could not remove temporary bundled PUP: " + file.absolutePath)
+                        }
+                    }
+                }
+            }
+
+            val finalMask = NativeLib.getFirmwareInstallStateMask()
+            if (finalMask and expectedMask != expectedMask) {
+                val missing = packages
+                    .filter { finalMask and it.componentMask == 0 }
+                    .joinToString { it.label }
+                InstallResult(
+                    status = InstallResultStatus.ERROR,
+                    message = getString(R.string.private_firmware_verify_all_failed, missing)
+                )
+            } else {
+                InstallResult(
+                    status = InstallResultStatus.SUCCESS,
+                    message = getString(R.string.private_firmware_all_complete)
+                )
+            }
+        } catch (error: Exception) {
+            InstallResult(
+                status = InstallResultStatus.ERROR,
+                message = getString(
+                    R.string.private_firmware_install_failed,
+                    getString(R.string.private_firmware_name_bundle),
+                    error.message ?: error.javaClass.simpleName
+                )
+            )
+        }
+    }
+
+    /**
+     * Downloads an original firmware package from its official PlayStation update
+     * endpoint. Exact size and SHA-256 pins are checked before the native PUP parser
+     * is allowed to consume the file. No proprietary firmware is stored in GitHub
+     * or embedded in the APK.
+     */
+    private fun downloadOfficialFirmwarePackage(
+        operationId: Long,
+        asset: BundledFirmwareAsset,
+        stageBase: Float,
+        stageSpan: Float
+    ): File {
+        val sourceUrl = URL(asset.downloadUrl)
+        if (sourceUrl.protocol != "http" || sourceUrl.host != asset.allowedHost) {
+            throw IOException("Firmware source host is not on the approved PlayStation allowlist.")
+        }
+
+        val directory = File(cacheDir, "private-firmware")
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw IOException("Could not create the temporary firmware directory.")
+        }
+
+        val destination = File(directory, asset.fileName)
+        if (isVerifiedFirmwareFile(destination, asset)) {
+            onProgress(
+                operationId,
+                (stageBase + 0.12f * stageSpan).toInt(),
+                getString(R.string.private_firmware_download_cached, asset.label)
+            )
+            return destination
+        }
+
+        if (destination.exists() && !destination.delete()) {
+            throw IOException("Could not remove an invalid cached firmware file.")
+        }
+
+        val temporary = File(directory, asset.fileName + ".partial")
+        if (temporary.exists() && !temporary.delete()) {
+            throw IOException("Could not clear an incomplete firmware download.")
+        }
+
+        val connection = sourceUrl.openConnection() as HttpURLConnection
+        try {
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = DOWNLOAD_CONNECT_TIMEOUT_MS
+            connection.readTimeout = DOWNLOAD_READ_TIMEOUT_MS
+            connection.useCaches = false
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("Accept", "application/octet-stream")
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            connection.setRequestProperty("User-Agent", "Vita3K-Android-Firmware-Setup")
+
+            val responseCode = connection.responseCode
+            if (responseCode != HttpURLConnection.HTTP_OK) {
+                throw IOException("PlayStation firmware server returned HTTP $responseCode.")
+            }
+
+            val reportedLength = connection.getHeaderFieldLong("Content-Length", -1L)
+            if (reportedLength > 0L && reportedLength != asset.expectedSize) {
+                throw IOException("The firmware server returned an unexpected file size.")
+            }
+
+            val digest = MessageDigest.getInstance("SHA-256")
+            connection.inputStream.use { input ->
+                FileOutputStream(temporary).use { output ->
+                    val buffer = ByteArray(COPY_BUFFER_SIZE)
+                    var copied = 0L
+                    var previousPercent = -1
+
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        if (copied > asset.expectedSize) {
+                            throw IOException("The firmware download exceeded its expected size.")
+                        }
+
+                        digest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+
+                        val downloadPercent =
+                            (copied * 100L / asset.expectedSize).toInt().coerceIn(0, 100)
+                        if (downloadPercent != previousPercent) {
+                            previousPercent = downloadPercent
+                            val overall = (
+                                stageBase +
+                                    downloadPercent / 100f * 0.12f * stageSpan
+                                ).toInt()
+                            onProgress(
+                                operationId,
+                                overall,
+                                getString(R.string.private_firmware_downloading, asset.label)
+                            )
+                        }
+                    }
+                    output.fd.sync()
+
+                    if (copied != asset.expectedSize) {
+                        throw IOException("The firmware download was incomplete.")
+                    }
+                }
+            }
+
+            val actualHash = digest.digest().joinToString("") {
+                "%02x".format(it.toInt() and 0xff)
+            }
+            if (!actualHash.equals(asset.expectedSha256, ignoreCase = true)) {
+                throw IOException("The downloaded firmware failed its SHA-256 integrity check.")
+            }
+
+            validatePupStructure(temporary, asset.fileName)
+
+            if (destination.exists() && !destination.delete()) {
+                throw IOException("Could not replace a previous firmware download.")
+            }
+            if (!temporary.renameTo(destination)) {
+                throw IOException("Could not finalize the firmware download.")
+            }
+            return destination
+        } catch (error: Exception) {
+            temporary.delete()
+            throw error
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun isVerifiedFirmwareFile(
+        file: File,
+        asset: BundledFirmwareAsset
+    ): Boolean = runCatching {
+        if (!file.isFile || file.length() != asset.expectedSize) {
+            return@runCatching false
+        }
+        val actualHash = calculateSha256(file)
+        if (!actualHash.equals(asset.expectedSha256, ignoreCase = true)) {
+            return@runCatching false
+        }
+        validatePupStructure(file, asset.fileName)
+        true
+    }.getOrDefault(false)
+
+    private fun calculateSha256(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        FileInputStream(file).use { input ->
+            val buffer = ByteArray(COPY_BUFFER_SIZE)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") {
+            "%02x".format(it.toInt() and 0xff)
+        }
+    }
+
+    /**
+     * Performs bounds checks on the SCEUF table before handing the PUP to the
+     * native installer. The native installer remains responsible for decrypting
+     * and installing the package contents.
+     */
+    private fun validatePupStructure(file: File, fileName: String) {
+        fun invalidPup(): IOException =
+            IOException(getString(R.string.private_firmware_asset_invalid, fileName))
+
+        RandomAccessFile(file, "r").use { input ->
+            val fileLength = input.length()
+            if (fileLength < PUP_HEADER_SIZE) throw invalidPup()
+
+            val header = ByteArray(PUP_HEADER_SIZE)
+            input.readFully(header)
+            if (!header.copyOfRange(0, PUP_HEADER_MAGIC.size).contentEquals(PUP_HEADER_MAGIC)) {
+                throw invalidPup()
+            }
+
+            val headerBuffer = ByteBuffer.wrap(header).order(ByteOrder.LITTLE_ENDIAN)
+            val recordCount = headerBuffer.getInt(PUP_RECORD_COUNT_OFFSET)
+            if (recordCount <= 0 || recordCount > MAX_PUP_FILE_RECORDS) throw invalidPup()
+
+            val tableEnd = PUP_HEADER_SIZE.toLong() + recordCount.toLong() * PUP_RECORD_SIZE
+            if (tableEnd > fileLength) throw invalidPup()
+
+            var hasVersionRecord = false
+            repeat(recordCount) { index ->
+                input.seek(PUP_HEADER_SIZE.toLong() + index.toLong() * PUP_RECORD_SIZE)
+                val record = ByteArray(PUP_RECORD_SIZE)
+                input.readFully(record)
+
+                val recordBuffer = ByteBuffer.wrap(record).order(ByteOrder.LITTLE_ENDIAN)
+                val fileType = recordBuffer.getLong(0)
+                val offset = recordBuffer.getLong(8)
+                val length = recordBuffer.getLong(16)
+
+                if (
+                    offset < tableEnd ||
+                    length <= 0L ||
+                    length > fileLength ||
+                    offset > fileLength - length
+                ) {
+                    throw invalidPup()
+                }
+
+                if (fileType == PUP_VERSION_RECORD_TYPE) {
+                    hasVersionRecord = true
+                } else if (
+                    fileType !in KNOWN_PUP_FILE_TYPES &&
+                    offset > fileLength - PUP_PACKAGE_HEADER_SIZE
+                ) {
+                    // The native installer reads a 0x1000-byte SCE header at this
+                    // offset to determine the output volume for unknown file types.
+                    throw invalidPup()
+                }
+            }
+
+            if (!hasVersionRecord) throw invalidPup()
+        }
     }
 
     private suspend fun installFirmware(operationId: Long, path: String): InstallResult {
@@ -365,6 +733,20 @@ class InstallForegroundService : Service() {
 
     companion object {
         private const val NOTIFICATION_CHANNEL_ID = "install_progress"
+        private const val COPY_BUFFER_SIZE = 64 * 1024
+        private const val DOWNLOAD_CONNECT_TIMEOUT_MS = 30_000
+        private const val DOWNLOAD_READ_TIMEOUT_MS = 60_000
+        private const val PUP_HEADER_SIZE = 0x80
+        private const val PUP_RECORD_SIZE = 0x20
+        private const val PUP_RECORD_COUNT_OFFSET = 0x18
+        private const val PUP_PACKAGE_HEADER_SIZE = 0x1000L
+        private const val PUP_VERSION_RECORD_TYPE = 0x100L
+        private const val MAX_PUP_FILE_RECORDS = 4096
+        private val KNOWN_PUP_FILE_TYPES = setOf(
+            0x100L, 0x101L, 0x200L, 0x204L, 0x400L, 0x401L, 0x2005L, 0x2006L
+        )
+        private val PUP_HEADER_MAGIC = "SCEUF".toByteArray(Charsets.US_ASCII)
+        private const val TAG = "InstallForegroundService"
         private const val NOTIFICATION_ID = 0x317
         private const val WAKE_LOCK_TIMEOUT_MS = 6L * 60L * 60L * 1000L
     }

@@ -9,6 +9,12 @@ def signingKeyAlias = System.getenv("SIGNING_KEY_ALIAS")
 def signingKeyPassword = System.getenv("SIGNING_KEY_PASSWORD")
 def hasCiSigning = signingStorePath && signingStorePassword && signingKeyAlias && signingKeyPassword
 
+// The private bootstrap downloads firmware from official PlayStation update servers
+// on first launch. No proprietary PUP binaries are stored in this public repository or APK.
+def privateFirmwareBundleEnabled = providers.gradleProperty("privateFirmwareBundle")
+    .map { it.toBoolean() }
+    .getOrElse(false)
+
 android {
 	namespace = "org.vita3k.emulator"
 	compileSdk {
@@ -28,6 +34,7 @@ android {
 		targetSdk = 37
 		versionCode = 23
 		versionName = "0.2.3"
+		buildConfigField "boolean", "PRIVATE_FIRMWARE_BUNDLE_ENABLED", privateFirmwareBundleEnabled.toString()
 
 		ndk {
 			// Phone-focused build for 64-bit ARM devices (e.g. Helio G70/G88).
