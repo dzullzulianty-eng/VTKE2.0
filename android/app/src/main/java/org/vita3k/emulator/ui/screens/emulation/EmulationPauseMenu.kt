@@ -166,7 +166,11 @@ private fun EmulationPauseMenu(
 
     LaunchedEffect(uiState.showMenu) {
         if (uiState.showMenu) {
-            selectedTab = PauseMenuTab.Session
+            selectedTab = if (activity.consumeQuickSettingsRequest()) {
+                PauseMenuTab.Settings
+            } else {
+                PauseMenuTab.Session
+            }
         }
         menuVisibilityState.targetState = uiState.showMenu
     }
