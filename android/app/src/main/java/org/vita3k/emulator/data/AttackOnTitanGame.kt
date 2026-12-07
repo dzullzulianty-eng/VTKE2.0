@@ -42,7 +42,7 @@ internal object AttackOnTitanGame {
                     "ZIP contains too many entries to inspect safely."
                 }
 
-                val normalized = entry.name.replace('\\\\', '/').lowercase()
+                val normalized = entry.name.replace(92.toChar(), '/').lowercase()
                 val isParamSfo = normalized == "sce_sys/param.sfo" ||
                     normalized.endsWith("/sce_sys/param.sfo")
                 if (!entry.isDirectory && isParamSfo) {
@@ -111,7 +111,7 @@ internal object AttackOnTitanGame {
             if (valueStart < 0 || valueEnd > data.size || valueEnd < valueStart) return null
 
             return String(data, valueStart.toInt(), valueLength, Charsets.UTF_8)
-                .trimEnd('\\u0000', ' ', '\\n', '\\r')
+                .trimEnd(0.toChar(), ' ', 10.toChar(), 13.toChar())
                 .uppercase()
         }
         return null

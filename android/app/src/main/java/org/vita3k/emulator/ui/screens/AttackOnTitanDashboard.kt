@@ -40,7 +40,6 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import org.vita3k.emulator.R
 import org.vita3k.emulator.data.AppInfo
-import org.vita3k.emulator.data.FirmwareComponent
 import org.vita3k.emulator.data.FirmwareInstallState
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -50,7 +49,7 @@ internal fun AttackOnTitanDashboard(
     loading: Boolean,
     app: AppInfo?,
     firmwareInstallState: FirmwareInstallState,
-    missingFirmwareLabels: List<String>,
+    missingFirmwareLabelResIds: List<Int>
     onLaunch: (AppInfo) -> Unit,
     onImportGameZip: () -> Unit,
     onOpenGameSettings: (AppInfo) -> Unit,
@@ -298,8 +297,11 @@ internal fun AttackOnTitanDashboard(
                                 color = Color(0xFFFFEBD2),
                                 style = MaterialTheme.typography.bodySmall
                             )
-                            missingFirmwareLabels.forEach { label ->
-                                Text("• $label", color = Color(0xFFFFEBD2))
+                            for (labelResId in missingFirmwareLabelResIds) {
+                                Text(
+                                    "• ${stringResource(labelResId)}",
+                                    color = Color(0xFFFFEBD2)
+                                )
                             }
                             OutlinedButton(
                                 onClick = onInstallFirmware,
