@@ -99,9 +99,11 @@ fun AppNavigation(
     val startupGame = appsListViewModel.apps.firstOrNull { AttackOnTitanGame.matches(it.titleId) }
     var startupAutoLaunchChecked by rememberSaveable { mutableStateOf(false) }
     var startupAutoLaunchActive by remember { mutableStateOf(false) }
-    var firmwareBootstrapStarted by rememberSaveable { mutableStateOf(false) }
-    var firmwareBootstrapFailed by rememberSaveable { mutableStateOf(false) }
-    var firmwareBootstrapDismissed by rememberSaveable { mutableStateOf(false) }
+    // These are transient bootstrap states. Reset them after process death so a
+    // killed first-run download is retried instead of leaving a stuck loading page.
+    var firmwareBootstrapStarted by remember { mutableStateOf(false) }
+    var firmwareBootstrapFailed by remember { mutableStateOf(false) }
+    var firmwareBootstrapDismissed by remember { mutableStateOf(false) }
     val firmwareReady = appsListViewModel.firmwareInstallState.hasRequiredComponents
     val showFirmwareBootstrap = BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED &&
         appsListViewModel.initialized &&

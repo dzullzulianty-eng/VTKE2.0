@@ -508,23 +508,20 @@ class InstallForegroundService : Service() {
     }
 
     private suspend fun installFirmware(operationId: Long, path: String): InstallResult {
-        val deleteOptions = sourceDeleteOptions(
-            deleteOption(R.string.install_delete_firmware_file, path)
-        )
+        // Preserve the user's original PUP after installation; firmware source files
+        // are never offered for automatic cleanup.
         val version = InstallRepository.installFirmware(path) { pct, status ->
             onProgress(operationId, pct, status)
         }
         return if (version.isNotEmpty()) {
             InstallResult(
                 status = InstallResultStatus.SUCCESS,
-                message = getString(R.string.install_success_firmware, version),
-                deleteOptions = deleteOptions
+                message = getString(R.string.install_success_firmware, version)
             )
         } else {
             InstallResult(
                 status = InstallResultStatus.ERROR,
-                message = getString(R.string.install_failed_firmware),
-                deleteOptions = deleteOptions
+                message = getString(R.string.install_failed_firmware)
             )
         }
     }
