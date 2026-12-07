@@ -59,6 +59,8 @@ class InstallViewModel(application: Application) : AndroidViewModel(application)
         private set
     var isBundledFirmwareOperation by mutableStateOf(false)
         private set
+    var completedBundledFirmwareOperation by mutableStateOf(false)
+        private set
 
     private var pendingPkgPath: String? = null
     private var pendingPkgLicensePath: String? = null
@@ -72,13 +74,19 @@ class InstallViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 installing = state.installing
-                isBundledFirmwareOperation = state.operationType == InstallOperationType.BUNDLED_FIRMWARE
+                isBundledFirmwareOperation =
+                    state.installing && state.operationType == InstallOperationType.BUNDLED_FIRMWARE
+                if (state.installing) {
+                    completedBundledFirmwareOperation = false
+                }
                 progress = state.progress
                 statusMessage = state.statusMessage
                 installResult = state.installResult
 
                 if (!state.installing && state.installResult != null && state.operationId != lastObservedCompletionId) {
                     lastObservedCompletionId = state.operationId
+                    completedBundledFirmwareOperation =
+                        state.operationType == InstallOperationType.BUNDLED_FIRMWARE
                     completedInstallToken = state.operationId
                 }
             }
@@ -128,6 +136,7 @@ class InstallViewModel(application: Application) : AndroidViewModel(application)
     fun dismissInstallResult() {
         installResult = null
         isBundledFirmwareOperation = false
+        completedBundledFirmwareOperation = false
         InstallServiceController.clearResult()
     }
 

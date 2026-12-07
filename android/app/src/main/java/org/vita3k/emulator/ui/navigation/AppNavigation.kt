@@ -221,7 +221,7 @@ fun AppNavigation(
             appsListViewModel.reloadAppsList()
             settingsViewModel.load(titleId = null, force = true)
 
-            if (installViewModel.isBundledFirmwareOperation) {
+            if (installViewModel.completedBundledFirmwareOperation) {
                 if (installViewModel.installResult?.status == InstallResultStatus.SUCCESS) {
                     installViewModel.dismissInstallResult()
                 } else {
@@ -331,7 +331,9 @@ fun AppNavigation(
         )
     }
 
-    if (!installViewModel.isBundledFirmwareOperation) installViewModel.installResult?.let { result ->
+    if (!installViewModel.isBundledFirmwareOperation &&
+        !installViewModel.completedBundledFirmwareOperation
+    ) installViewModel.installResult?.let { result ->
         InstallResultDialog(
             result = result,
             onConfirm = { selectedOptions -> installViewModel.confirmInstallResult(selectedOptions) }
@@ -414,6 +416,12 @@ fun AppNavigation(
 
         composable(ROUTE_APPS_LIST) {
             when {
+                BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED && !appsListViewModel.initialized -> {
+                    GameLaunchLoadingScreen(
+                        title = "Menyiapkan Vita3K",
+                        message = "Memeriksa sistem dan menyiapkan proses firmware pertama."
+                    )
+                }
                 showFirmwareBootstrap || firmwareBootstrapFailed -> {
                     FirmwareBootstrapScreen(
                         progressPercent = installViewModel.progress,
