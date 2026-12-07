@@ -1000,11 +1000,13 @@ public class Emulator extends SDLActivity
         button.setOnClickListener(view -> openSettingsFromQuickButton());
 
         RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
-                dpToPx(36),
-                dpToPx(36));
+                dpToPx(34),
+                dpToPx(34));
         params.addRule(RelativeLayout.CENTER_HORIZONTAL);
         params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
-        params.bottomMargin = dpToPx(10);
+        // Keep the shortcut in the lower-center safe area, clear of Vita's
+        // default PS button and the bottom-corner gameplay controls.
+        params.bottomMargin = dpToPx(78);
         parent.addView(button, params);
         quickSettingsButton = button;
     }
