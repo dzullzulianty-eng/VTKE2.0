@@ -53,6 +53,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import org.vita3k.emulator.AndroidDiagnostics
+import org.vita3k.emulator.data.AttackOnTitanGame
 import org.vita3k.emulator.MainActivity
 import org.vita3k.emulator.R
 import org.vita3k.emulator.data.CustomDriverLoadStatus
@@ -97,13 +98,7 @@ fun SettingsRoute(
     val context = LocalContext.current
     val isPerApp = titleId != null
     val isAssassinsCreedLiberation = titleId != null && titleId in setOf("PCSE00053", "PCSB00074", "PCSG00116")
-    val isAttackOnTitanWingsOfFreedom = titleId != null && titleId.uppercase() in setOf(
-        "PCSE00812", // USA
-        "PCSB00898", // Europe
-        "PCSG00762", // Japan
-        "PCSH00253", // Asia
-        "PCSH00257"  // Korea
-    )
+    val isAttackOnTitanWingsOfFreedom = AttackOnTitanGame.matches(titleId)
     val settingsLoaded = viewModel.isLoaded(titleId)
     val categories = remember(isPerApp) { settingsCategories(isPerApp) }
     val scrollState = rememberScrollState()

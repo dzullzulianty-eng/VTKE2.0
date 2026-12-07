@@ -60,6 +60,7 @@ import coil.compose.AsyncImage
 import org.vita3k.emulator.R
 import org.vita3k.emulator.data.FirmwareInstallState
 import org.vita3k.emulator.data.AppInfo
+import org.vita3k.emulator.data.AttackOnTitanGame
 import org.vita3k.emulator.data.FirmwareComponent
 import org.vita3k.emulator.data.SortOption
 import org.vita3k.emulator.data.UpdateCheckResult
@@ -112,8 +113,31 @@ fun AppsListScreen(
     onOpenUserManagement: () -> Unit = {},
     onOpenWelcomeScreen: () -> Unit = {},
     onOpenCustomConfig: (AppInfo) -> Unit = {},
-    onCreateAppShortcut: (AppInfo) -> Unit = {}
+    onCreateAppShortcut: (AppInfo) -> Unit = {},
+    singleGameMode: Boolean = false,
+    onImportAttackOnTitanZip: () -> Unit = {},
+    onInstallFirmware: () -> Unit = {}
 ) {
+    if (singleGameMode) {
+        val focusedGame = remember(apps) {
+            apps.firstOrNull { AttackOnTitanGame.matches(it.titleId) }
+        }
+        val missingFirmwareLabels = firmwareInstallState.components.missingRequiredComponentsInOrder
+            .map { component -> stringResource(firmwareComponentLabelRes(component)) }
+        AttackOnTitanDashboard(
+            initialized = initialized,
+            loading = loading,
+            app = focusedGame,
+            firmwareInstallState = firmwareInstallState,
+            missingFirmwareLabels = missingFirmwareLabels,
+            onLaunch = onAppSelected,
+            onImportGameZip = onImportAttackOnTitanZip,
+            onOpenGameSettings = onOpenCustomConfig,
+            onInstallFirmware = onInstallFirmware
+        )
+        return
+    }
+
     var showSearchBar by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }

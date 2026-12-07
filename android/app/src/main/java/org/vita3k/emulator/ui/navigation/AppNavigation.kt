@@ -58,6 +58,7 @@ private const val ARG_APP_NAME = "appName"
 private val FIRMWARE_EXTENSIONS = setOf(".pup")
 private val PKG_EXTENSIONS = setOf(".pkg")
 private val ARCHIVE_EXTENSIONS = setOf(".zip", ".vpk")
+private val ATTACK_ON_TITAN_ZIP_EXTENSIONS = setOf(".zip")
 private val LICENSE_EXTENSIONS = setOf(".bin", ".rif")
 
 private fun customConfigRoute(titleId: String, appName: String): String {
@@ -98,6 +99,13 @@ fun AppNavigation(
         if (installViewModel.completedInstallToken != 0L) {
             appsListViewModel.reloadAppsList()
             settingsViewModel.load(titleId = null, force = true)
+        }
+    }
+
+    fun requestAttackOnTitanZipPicker() {
+        val hostActivity = activity ?: return
+        hostActivity.requestInstallFilePath(ATTACK_ON_TITAN_ZIP_EXTENSIONS) { path ->
+            path?.let(installViewModel::installAttackOnTitanArchive)
         }
     }
 
@@ -290,6 +298,9 @@ fun AppNavigation(
                 onDismissUpdateCheckResult = { appsListViewModel.dismissUpdateCheckResult() },
                 onRefresh = { appsListViewModel.refreshAppsList(syncCompatibility = true) },
                 onInstallClick = { installViewModel.showSheet() },
+                singleGameMode = true,
+                onImportAttackOnTitanZip = { requestAttackOnTitanZipPicker() },
+                onInstallFirmware = { requestInstallPicker(InstallType.FIRMWARE) },
                 onOpenSettings = {
                     navController.navigate(ROUTE_SETTINGS) {
                         launchSingleTop = true

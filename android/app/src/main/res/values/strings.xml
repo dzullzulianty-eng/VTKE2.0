@@ -39,6 +39,9 @@
 
     <!-- Apps list screen -->
     <string name="apps_list_app_title">Vita3K</string>
+    <string name="aot_archive_checking">Checking Attack on Titan ZIP…</string>
+    <string name="aot_archive_invalid">This ZIP is not a valid Vita3K game archive. Choose your own decrypted game ZIP containing sce_sys/param.sfo.</string>
+    <string name="aot_archive_wrong_game">This ZIP contains Title ID %1$s. Only Attack on Titan: Wings of Freedom regional versions are accepted by this focused launcher.</string>
     <plurals name="apps_list_n_selected">
         <item quantity="one">%1$d selected</item>
         <item quantity="other">%1$d selected</item>

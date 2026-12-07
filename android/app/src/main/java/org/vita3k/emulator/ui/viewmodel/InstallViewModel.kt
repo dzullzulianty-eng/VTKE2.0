@@ -7,11 +7,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.vita3k.emulator.InstallServiceController
+import org.vita3k.emulator.AndroidDiagnostics
 import org.vita3k.emulator.R
 import org.vita3k.emulator.data.InstallRepository
+import org.vita3k.emulator.data.AttackOnTitanGame
 import java.io.File
 
 enum class InstallType {
@@ -192,6 +196,48 @@ class InstallViewModel(application: Application) : AndroidViewModel(application)
         showPkgLicenseDialog = false
         pendingPkgPath = null
         pendingPkgLicensePath = null
+    }
+
+    fun installAttackOnTitanArchive(path: String) {
+        if (installing) return
+        InstallServiceController.clearResult()
+        installResult = null
+        installing = true
+        progress = 0
+        statusMessage = str(R.string.aot_archive_checking)
+
+        viewModelScope.launch {
+            val titleId = try {
+                withContext(Dispatchers.IO) {
+                    AttackOnTitanGame.readTitleIdFromZip(path)
+                }
+            } catch (error: Exception) {
+                AndroidDiagnostics.recordError("AOT_ZIP_PREFLIGHT_FAILED", error)
+                null
+            }
+
+            when {
+                titleId == null -> {
+                    installing = false
+                    installResult = InstallResult(
+                        status = InstallResultStatus.ERROR,
+                        message = str(R.string.aot_archive_invalid)
+                    )
+                }
+                !AttackOnTitanGame.matches(titleId) -> {
+                    installing = false
+                    installResult = InstallResult(
+                        status = InstallResultStatus.ERROR,
+                        message = str(R.string.aot_archive_wrong_game, titleId)
+                    )
+                }
+                else -> {
+                    statusMessage = str(R.string.install_status_archive)
+                    installing = false
+                    InstallServiceController.startArchive(getApplication(), path)
+                }
+            }
+        }
     }
 
     fun installArchive(path: String) {
