@@ -6,6 +6,7 @@ import android.content.res.Configuration;
 import android.content.res.AssetFileDescriptor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.GradientDrawable;
 import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
@@ -18,6 +19,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.RelativeLayout;
+import android.widget.ImageButton;
 import android.widget.Toast;
 
 import androidx.annotation.Keep;
@@ -88,6 +90,8 @@ public class Emulator extends SDLActivity
     private EmuSurface mSurface;
     private ComposeView imeOverlayView;
     private ComposeView pauseMenuView;
+    private ImageButton quickSettingsButton;
+    private boolean quickSettingsRequested;
     private EmulationSessionViewModel sessionViewModel;
     private SettingsViewModel pauseSettingsViewModel;
     private SettingsViewModel pauseGlobalSettingsViewModel;
@@ -476,6 +480,9 @@ public class Emulator extends SDLActivity
     }
 
     public void ensureOverlayUiOrder() {
+        if (quickSettingsButton != null) {
+            quickSettingsButton.bringToFront();
+        }
         if (imeOverlayView != null) {
             imeOverlayView.bringToFront();
         }
@@ -635,6 +642,26 @@ public class Emulator extends SDLActivity
             restoreVitaTextInput();
             ensureOverlayUiOrder();
         }, IME_RESTORE_DELAY_MS);
+    }
+
+    public void openSettingsFromQuickButton() {
+        runOnUiThread(() -> {
+            if (sessionViewModel == null || isFinishing()
+                    || sessionViewModel.getUiState().getShowMenu()
+                    || sessionViewModel.getUiState().isEditingControls()) {
+                return;
+            }
+
+            quickSettingsRequested = true;
+            ensurePauseMenuOnTop();
+            sessionViewModel.openMenu(this, true);
+        });
+    }
+
+    public boolean consumeQuickSettingsRequest() {
+        boolean requested = quickSettingsRequested;
+        quickSettingsRequested = false;
+        return requested;
     }
 
     public void openPauseMenuFromController() {
@@ -953,12 +980,46 @@ public class Emulator extends SDLActivity
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
+    private void installQuickSettingsButton(ViewGroup parent) {
+        if (quickSettingsButton != null || !(parent instanceof RelativeLayout)) {
+            return;
+        }
+
+        ImageButton button = new ImageButton(this);
+        GradientDrawable background = new GradientDrawable();
+        background.setShape(GradientDrawable.OVAL);
+        background.setColor(0xB51A232B);
+        background.setStroke(dpToPx(1), 0x887F929D);
+        button.setBackground(background);
+        button.setImageResource(android.R.drawable.ic_menu_preferences);
+        button.setColorFilter(android.graphics.Color.WHITE);
+        button.setScaleType(android.widget.ImageView.ScaleType.CENTER_INSIDE);
+        button.setPadding(dpToPx(8), dpToPx(8), dpToPx(8), dpToPx(8));
+        button.setContentDescription("Game settings");
+        button.setFocusable(true);
+        button.setOnClickListener(view -> openSettingsFromQuickButton());
+
+        RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
+                dpToPx(36),
+                dpToPx(36));
+        params.addRule(RelativeLayout.CENTER_HORIZONTAL);
+        params.addRule(RelativeLayout.ALIGN_PARENT_BOTTOM);
+        params.bottomMargin = dpToPx(10);
+        parent.addView(button, params);
+        quickSettingsButton = button;
+    }
+
+    private int dpToPx(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
     private void installPauseMenu() {
         if (!(SDLActivity.getContentView() instanceof ViewGroup))
             return;
 
         ViewGroup contentView = (ViewGroup) SDLActivity.getContentView();
         prepareComposeHostView(contentView);
+        installQuickSettingsButton(contentView);
         pauseMenuView = new ComposeView(this);
         prepareComposeOverlayView(pauseMenuView);
         pauseMenuView.setLayoutParams(new ViewGroup.LayoutParams(
