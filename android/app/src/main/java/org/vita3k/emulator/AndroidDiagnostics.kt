@@ -74,13 +74,14 @@ object AndroidDiagnostics {
     fun setActiveGameId(gameId: String?) {
         val normalized = gameId.orEmpty()
         activeGameId = normalized
-        appContext?.getSharedPreferences(DIAGNOSTICS_PREFS, Context.MODE_PRIVATE)?.edit()?.apply {
+        appContext?.getSharedPreferences(DIAGNOSTICS_PREFS, Context.MODE_PRIVATE)?.edit()?.let { preferences ->
             if (normalized.isBlank()) {
-                remove(KEY_LAST_ACTIVE_GAME_ID)
+                preferences.remove(KEY_LAST_ACTIVE_GAME_ID)
             } else {
-                putString(KEY_LAST_ACTIVE_GAME_ID, normalized)
+                preferences.putString(KEY_LAST_ACTIVE_GAME_ID, normalized)
             }
-        }?.apply()
+            preferences.apply()
+        }
         record(if (normalized.isBlank()) "GAME_ID_CLEARED" else "GAME_START titleId=" + normalized)
     }
 
@@ -190,11 +191,11 @@ object AndroidDiagnostics {
         val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US)
         return buildString {
             exits.forEachIndexed { index, exit ->
-                appendLine("[\$index] time=\${dateFormat.format(Date(exit.timestamp))}")
-                appendLine("  reason=\${exitReasonName(exit.reason)} status=\${exit.status}")
-                appendLine("  process=\${exit.processName} pid=\${exit.pid}")
-                appendLine("  pss=\${exit.pss} KB rss=\${exit.rss} KB")
-                exit.description?.takeIf { it.isNotBlank() }?.let { appendLine("  description=\$it") }
+                appendLine("[$index] time=${dateFormat.format(Date(exit.timestamp))}")
+                appendLine("  reason=${exitReasonName(exit.reason)} status=${exit.status}")
+                appendLine("  process=${exit.processName} pid=${exit.pid}")
+                appendLine("  pss=${exit.pss} KB rss=${exit.rss} KB")
+                exit.description?.takeIf { it.isNotBlank() }?.let { appendLine("  description=$it") }
 
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
                     && exit.reason == ApplicationExitInfo.REASON_CRASH_NATIVE
@@ -207,7 +208,7 @@ object AndroidDiagnostics {
                     } else {
                         val truncated = trace.size > MAX_NATIVE_TOMBSTONE_BYTES
                         val payload = if (truncated) trace.copyOf(MAX_NATIVE_TOMBSTONE_BYTES) else trace
-                        appendLine("  nativeTombstoneProtobufBase64Truncated=\$truncated")
+                        appendLine("  nativeTombstoneProtobufBase64Truncated=$truncated")
                         appendLine("  nativeTombstoneProtobufBase64=" + Base64.encodeToString(payload, Base64.NO_WRAP))
                     }
                 }
@@ -239,8 +240,9 @@ object AndroidDiagnostics {
         ApplicationExitInfo.REASON_DEPENDENCY_DIED -> "DEPENDENCY_DIED"
         ApplicationExitInfo.REASON_FREEZER -> "FREEZER"
         ApplicationExitInfo.REASON_OTHER -> "OTHER"
-        else -> "UNKNOWN(\$reason)"
+        else -> "UNKNOWN($reason)"
     }
+
     private fun diagnosticsDirectory(context: Context): File =
         File(context.filesDir, "diagnostics").apply { mkdirs() }
 
