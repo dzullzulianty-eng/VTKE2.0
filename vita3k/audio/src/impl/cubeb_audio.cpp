@@ -227,7 +227,8 @@ void CubebAudioAdapter::audio_output(AudioOutPort &out_port, const void *buffer)
 
 void CubebAudioAdapter::set_volume(AudioOutPort &out_port, float volume) {
     CubebAudioOutPort &port = static_cast<CubebAudioOutPort &>(out_port);
-    cubeb_stream_set_volume(port.out_stream, volume);
+    cubeb_stream_set_volume(port.out_stream, std::min(volume, 1.0f));
+    port.extra_gain.store(std::max(volume, 1.0f), std::memory_order_relaxed);
 }
 
 int CubebAudioAdapter::get_rest_sample(AudioOutPort &out_port) {
