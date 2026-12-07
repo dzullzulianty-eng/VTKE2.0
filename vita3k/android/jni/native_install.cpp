@@ -25,6 +25,8 @@
 #include <rif2zrif.h>
 #include <util/log.h>
 
+#include <exception>
+
 extern "C" {
 
 JNIEXPORT jstring JNICALL
@@ -40,15 +42,23 @@ Java_org_vita3k_emulator_NativeLib_installFirmware(JNIEnv *env, jclass, jstring 
         progress_callback.call_progress(static_cast<int>(percent), "Installing firmware...");
     };
 
-    const std::string version = install_pup(emuenv->vita_fs_path, fs::path(path), progress_fn);
-    if (!version.empty()) {
-        LOG_INFO("Firmware {} installed successfully", version);
-        app::scan_apps(*emuenv);
-    } else {
-        LOG_ERROR("Firmware installation failed for: {}", path);
+    try {
+        const std::string version = install_pup(emuenv->vita_fs_path, fs::path(path), progress_fn);
+        if (!version.empty()) {
+            LOG_INFO("Firmware {} installed successfully", version);
+            app::scan_apps(*emuenv);
+        } else {
+            LOG_ERROR("Firmware installation failed for: {}", path);
+        }
+
+        return env->NewStringUTF(version.c_str());
+    } catch (const std::exception &error) {
+        LOG_ERROR("Firmware installation aborted safely for '{}': {}", path, error.what());
+    } catch (...) {
+        LOG_ERROR("Firmware installation aborted safely for '{}' due to an unknown native error", path);
     }
 
-    return env->NewStringUTF(version.c_str());
+    return env->NewStringUTF("");
 }
 
 JNIEXPORT jboolean JNICALL
