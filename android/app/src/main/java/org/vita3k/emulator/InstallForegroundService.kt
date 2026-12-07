@@ -246,9 +246,12 @@ class InstallForegroundService : Service() {
             }
 
             val finalMask = NativeLib.getFirmwareInstallStateMask()
-            if (finalMask and requiredMask != requiredMask) {
+            if ((finalMask and requiredMask) != requiredMask) {
                 val missing = packages
-                    .filter { it.componentMask and requiredMask != 0 && finalMask and it.componentMask == 0 }
+                    .filter {
+                        (it.componentMask and requiredMask) != 0 &&
+                            (finalMask and it.componentMask) == 0
+                    }
                     .joinToString { it.label }
                 InstallResult(
                     status = InstallResultStatus.ERROR,
@@ -295,24 +298,36 @@ class InstallForegroundService : Service() {
 
         val directory = File(filesDir, "private-firmware")
         if (!directory.exists() && !directory.mkdirs()) {
-            throw IOException("Could not create the temporary firmware directory.")
+            throw IOException("Could not create the persistent firmware directory.")
         }
 
-        val destination = File(directory, asset.fileName)
-        if (isVerifiedFirmwareFile(destination, asset)) {
+        val primaryPup = File(directory, asset.fileName)
+        val alternatePup = File(
+            directory,
+            asset.fileName.removeSuffix(".PUP") + "_VERIFIED.PUP"
+        )
+        val cachedPup = when {
+            isVerifiedFirmwareFile(primaryPup, asset) -> primaryPup
+            isVerifiedFirmwareFile(alternatePup, asset) -> alternatePup
+            else -> null
+        }
+        if (cachedPup != null) {
             onProgress(
                 operationId,
                 (stageBase + 0.12f * stageSpan).toInt(),
                 getString(R.string.private_firmware_download_cached, asset.label)
             )
-            return destination
+            return cachedPup
         }
 
-        if (destination.exists() && !destination.delete()) {
-            throw IOException("Could not remove an invalid cached firmware file.")
+        // Never overwrite or delete an existing PUP, even when it fails validation.
+        // Keep the original file and download a separately named verified copy.
+        val destination = when {
+            !primaryPup.exists() -> primaryPup
+            !alternatePup.exists() -> alternatePup
+            else -> throw IOException("Existing firmware PUP files are preserved, but neither copy passed verification.")
         }
-
-        val temporary = File(directory, asset.fileName + ".partial")
+        val temporary = File(directory, destination.name + ".partial")
         if (temporary.exists() && !temporary.delete()) {
             throw IOException("Could not clear an incomplete firmware download.")
         }
@@ -388,9 +403,6 @@ class InstallForegroundService : Service() {
 
             validatePupStructure(temporary, asset.fileName)
 
-            if (destination.exists() && !destination.delete()) {
-                throw IOException("Could not replace a previous firmware download.")
-            }
             if (!temporary.renameTo(destination)) {
                 throw IOException("Could not finalize the firmware download.")
             }
