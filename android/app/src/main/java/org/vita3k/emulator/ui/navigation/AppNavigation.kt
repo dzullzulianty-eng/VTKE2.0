@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +28,7 @@ import androidx.navigation.navArgument
 import org.vita3k.emulator.MainActivity
 import org.vita3k.emulator.data.AppStorage
 import org.vita3k.emulator.data.AppInfo
+import org.vita3k.emulator.data.AttackOnTitanGame
 import org.vita3k.emulator.ui.screens.AppInfoSheet
 import org.vita3k.emulator.ui.screens.AppsListScreen
 import org.vita3k.emulator.ui.screens.InitialSetupScreen
@@ -86,8 +88,36 @@ fun AppNavigation(
     val startDestination by produceState<String?>(initialValue = null, key1 = context) {
         value = if (AppStorage.isInitialSetupCompleted(context)) ROUTE_APPS_LIST else ROUTE_INITIAL_SETUP
     }
+    val startupGame = appsListViewModel.apps.firstOrNull { AttackOnTitanGame.matches(it.titleId) }
+    var startupAutoLaunchChecked by rememberSaveable { mutableStateOf(false) }
 
     ImmersiveLandscapeEffect(activity = activity, enabled = trophyRouteActive)
+
+    // On app startup, skip the single-game dashboard and launch the imported game
+    // directly. If the game is absent, keep the importer available; if firmware is
+    // incomplete, leave the dashboard available so the user can finish setup.
+    LaunchedEffect(
+        startDestination,
+        appsListViewModel.initialized,
+        appsListViewModel.loading,
+        startupGame?.titleId,
+        appsListViewModel.firmwareInstallState.hasRequiredComponents
+    ) {
+        if (startupAutoLaunchChecked ||
+            startDestination != ROUTE_APPS_LIST ||
+            !appsListViewModel.initialized ||
+            appsListViewModel.loading
+        ) {
+            return@LaunchedEffect
+        }
+
+        if (startupGame == null) {
+            startupAutoLaunchChecked = true
+        } else if (appsListViewModel.firmwareInstallState.hasRequiredComponents) {
+            startupAutoLaunchChecked = true
+            onAppLaunch(startupGame)
+        }
+    }
 
     LaunchedEffect(appsListViewModel.initialized) {
         if (appsListViewModel.initialized) {
