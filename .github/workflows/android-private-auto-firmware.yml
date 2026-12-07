@@ -22,6 +22,8 @@ jobs:
     name: Build ARM64 Android APK
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-binary-cache
     steps:
       - name: Checkout source
         uses: actions/checkout@v7
@@ -42,19 +44,30 @@ jobs:
         with:
           packages: ""
 
-      - name: Install Android SDK, NDK and CMake
+      - name: Restore vcpkg binary cache
+        uses: actions/cache@v6
+        with:
+          path: ${{ env.VCPKG_DEFAULT_BINARY_CACHE }}
+          key: vcpkg-bincache-android-${{ hashFiles('vcpkg.json', 'CMakeLists.txt', 'cmake/**', '.ci/**', 'android/app/build.gradle', '.github/workflows/c-cpp.yml') }}
+          restore-keys: |
+            vcpkg-bincache-android-
+
+      - name: Install Android CMake
         run: |
           set +o pipefail
           yes | sdkmanager --licenses
           set -o pipefail
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-37.2" \
-            "build-tools;37.0.0" \
-            "ndk;30.0.16248370" \
-            "cmake;3.22.1"
+          sdkmanager --install "cmake;3.22.1"
+
+      - name: Set up Android build environment
+        run: |
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          bash ./.ci/setup-android.sh
 
       - name: Build APK with automatic official firmware download
+        env:
+          VCPKG_ROOT: /usr/local/share/vcpkg
+          ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
         working-directory: android
         run: |
           chmod +x ./gradlew
