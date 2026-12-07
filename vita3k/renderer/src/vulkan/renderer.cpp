@@ -1832,6 +1832,8 @@ void VKState::preclose_action() {
     if (shaders_path.empty())
         return;
 
+    // Finish queued background compilation before taking the final cache snapshot.
+    pipeline_cache.set_async_compilation(false);
     pipeline_cache.save_pipeline_cache();
 }
 
