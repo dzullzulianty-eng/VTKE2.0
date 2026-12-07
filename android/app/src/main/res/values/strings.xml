@@ -400,13 +400,9 @@
     <string name="settings_gpu_apply_ac3_profile">Apply Assassin\'s Creed III Compatibility Profile</string>
     <string name="settings_gpu_apply_ac3_profile_desc">Per-game test preset: Vulkan, native 960 × 544 resolution, High rendering accuracy, surface synchronization enabled, 1x anisotropic filtering, and Double Buffer memory mapping when supported. Double Buffer avoids a known Page Table geometry issue on Mali-G52; this does not guarantee the game is fully playable.</string>
     <string name="settings_gpu_apply_aot_profile">Apply Attack on Titan: Wings of Freedom profile</string>
-    <string name="settings_gpu_apply_aot_profile_desc">Applies a game-only Vulkan compatibility baseline for all known regional Title IDs. Uses Dynarmic safe JIT, high rendering accuracy and supported Double Buffer mapping; falls back to Disabled mapping when unavailable. Keeps the current output resolution and selected GPU. Save the per-game settings and restart emulation. This is a starting profile, not a guarantee that every game issue is fixed.</string>
+    <string name="settings_gpu_apply_aot_profile_desc">Applies a performance-first Vulkan baseline for all known regional Title IDs. Uses Dynarmic safe JIT, standard rendering accuracy, and supported Double Buffer mapping; falls back to Disabled mapping when unavailable. Starts at 0.75x of the Vita 960x544 base (720x408). Scale Resolution is the only render-size control and is capped at 0.5x..1.0x for this game. Save the per-game settings and restart emulation. This is a starting profile, not a guarantee of a fixed frame rate.</string>
     <string name="settings_gpu_apply_lite_profile">Apply Lite Graphics Profile</string>
     <string name="settings_gpu_apply_lite_profile_desc">Use 0.5x internal resolution (480 × 272), nearest-neighbour scaling and 1x anisotropic filtering. Texture import and export are disabled. Image quality will be lower to reduce GPU workload.</string>
-    <string name="settings_gpu_output_resolution">Output Resolution (Vulkan)</string>
-    <string name="settings_gpu_output_resolution_desc">Select the base internal Vulkan render height. 400p targets about 400 pixels vertically from the Vita 960 × 544 reference (approximately 706 × 400 before presentation). The image is then scaled to the Android display; this does not change the panel resolution. Scale Resolution remains an independent multiplier applied on top. Lower resolution can reduce GPU work, but cannot guarantee higher FPS or fix CPU bottlenecks. Save settings and restart emulation to apply.</string>
-    <string name="settings_gpu_output_resolution_native">Native (Vita 544p reference)</string>
-    <string name="settings_gpu_output_resolution_400p">400p (Performance)</string>
     <string name="settings_gpu_textures_shaders">Textures and Shaders</string>
     <string name="settings_gpu_shaders">Shaders</string>
     <string name="settings_gpu_hacks">Hacks</string>
@@ -427,7 +423,7 @@
     <string name="settings_gpu_screen_filter">Screen Filter</string>
     <string name="settings_gpu_screen_filter_desc">Select the final image filter to apply.</string>
     <string name="settings_gpu_resolution">Scale Resolution</string>
-    <string name="settings_gpu_resolution_desc">Apply an independent multiplier to the selected Output Resolution. For example, 1.00x keeps the selected base resolution and 0.50x halves its width and height. Increasing this value may increase GPU load. Save settings and restart emulation to apply.</string>
+    <string name="settings_gpu_resolution_desc">Scale the Vita native internal render size (960x544). For example, 0.75x renders at about 720x408 and 0.50x at 480x272 before presentation scaling to the Android display. Higher multipliers increase GPU workload. Attack on Titan is limited to 0.50x..1.00x to avoid unnecessary upscaling. Save settings and restart emulation to apply.</string>
     <string name="settings_gpu_resolution_val">%1$s\u00D7</string>
     <string name="settings_gpu_anisotropic">Anisotropic Filtering</string>
     <string name="settings_gpu_anisotropic_desc">Technique to increase the sharpness of textures which are sloped relative to the viewer.\nIt has no drawbacks but can impact performance on older GPUs.</string>

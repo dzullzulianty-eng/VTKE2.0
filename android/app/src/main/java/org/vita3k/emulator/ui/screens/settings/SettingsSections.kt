@@ -88,8 +88,12 @@ private fun helpEntry(
 internal fun isVulkanBackend(backendRenderer: String): Boolean =
     backendRenderer.equals("Vulkan", ignoreCase = true)
 
-// Scale Resolution is independent of the Vulkan Output Resolution preset.
+// Standard range retained for non-dedicated configurations.
 private val GPU_RESOLUTION_MULTIPLIERS = (2..32).map { it / 4f }
+
+// Attack on Titan runs from the Vita's 960x544 base and must not be upscaled
+// above native resolution on the target mobile GPU.
+private val AOT_GPU_RESOLUTION_MULTIPLIERS = listOf(0.5f, 0.625f, 0.75f, 0.875f, 1.0f)
 
 private fun cameraSourceIndex(type: Int, id: String, availableCameras: List<String>): Int {
     return when {
@@ -516,8 +520,13 @@ private fun GpuSettingsSection(
                             // Keep CPU execution on Dynarmic's safe JIT path.
                             cpuOpt = true
                             backendRenderer = "Vulkan"
-                            highAccuracy = true
-                            resolutionMultiplier = 1.0f
+                            // Standard accuracy avoids the more expensive high-accuracy
+                            // shader-interlock path on mobile GPUs.
+                            highAccuracy = false
+                            // 0.75x of 960x544 = 720x408; users can still select
+                            // 0.5x..1.0x from the single Scale Resolution control.
+                            resolutionMultiplier = 0.75f
+                            outputResolutionHeight = 0
                             disableSurfaceSync = false
                             screenFilter = "Nearest"
                             anisotropicFiltering = 1
@@ -772,30 +781,17 @@ private fun GpuSettingsSection(
             help = null,
             onShowHelp = onShowHelp
         ) {
-            if (isVulkan) {
-                val outputResolutionOptions = listOf(
-                    stringResource(R.string.settings_gpu_output_resolution_native),
-                    stringResource(R.string.settings_gpu_output_resolution_400p)
-                )
-                SettingsChoiceField(
-                    title = stringResource(R.string.settings_gpu_output_resolution),
-                    options = outputResolutionOptions,
-                    selectedIndex = if (cfg.outputResolutionHeight == 400) 1 else 0,
-                    onSelect = { index ->
-                        onUpdate { outputResolutionHeight = if (index == 1) 400 else 0 }
-                    },
-                    help = SettingsHelpEntry(
-                        title = stringResource(R.string.settings_gpu_output_resolution),
-                        body = stringResource(R.string.settings_gpu_output_resolution_desc)
-                    ),
-                    onShowHelp = onShowHelp
-                )
+            // The dedicated Attack on Titan build uses one resolution control:
+            // Vita native 960x544 multiplied by Scale Resolution.
+            val resolutionMultipliers = if (isAttackOnTitanWingsOfFreedom) {
+                AOT_GPU_RESOLUTION_MULTIPLIERS
+            } else {
+                GPU_RESOLUTION_MULTIPLIERS
             }
-
-            val selectedResolutionIndex = GPU_RESOLUTION_MULTIPLIERS.indices.minByOrNull { index ->
-                kotlin.math.abs(GPU_RESOLUTION_MULTIPLIERS[index] - cfg.resolutionMultiplier)
+            val selectedResolutionIndex = resolutionMultipliers.indices.minByOrNull { index ->
+                kotlin.math.abs(resolutionMultipliers[index] - cfg.resolutionMultiplier)
             } ?: 0
-            val multiplier = GPU_RESOLUTION_MULTIPLIERS[selectedResolutionIndex]
+            val multiplier = resolutionMultipliers[selectedResolutionIndex]
             // This value is generated locally instead of using a formatted Android
             // resource. That avoids a resource placeholder/type mismatch crashing Settings.
             val resolutionValueLabel =
@@ -805,12 +801,12 @@ private fun GpuSettingsSection(
                 valueLabel = resolutionValueLabel,
                 value = selectedResolutionIndex.toFloat(),
                 onValueChange = { newValue ->
-                    val selectedIndex = newValue.roundToInt().coerceIn(0, GPU_RESOLUTION_MULTIPLIERS.lastIndex)
-                    val selectedMultiplier = GPU_RESOLUTION_MULTIPLIERS[selectedIndex]
+                    val selectedIndex = newValue.roundToInt().coerceIn(0, resolutionMultipliers.lastIndex)
+                    val selectedMultiplier = resolutionMultipliers[selectedIndex]
                     onUpdate { resolutionMultiplier = selectedMultiplier }
                 },
-                valueRange = 0f..GPU_RESOLUTION_MULTIPLIERS.lastIndex.toFloat(),
-                steps = GPU_RESOLUTION_MULTIPLIERS.size - 2,
+                valueRange = 0f..resolutionMultipliers.lastIndex.toFloat(),
+                steps = resolutionMultipliers.size - 2,
                 help = SettingsHelpEntry(
                     title = stringResource(R.string.settings_gpu_resolution),
                     body = stringResource(R.string.settings_gpu_resolution_desc)
