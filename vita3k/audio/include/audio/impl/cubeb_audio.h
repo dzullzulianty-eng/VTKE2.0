@@ -40,8 +40,17 @@ struct CubebAudioOutPort : AudioOutPort {
     // position of the next audio buffer to put audio
     int next_audio_buffer = 0;
     int nb_buffers_ready = 0;
-    // cubeb_stream_set_volume rejects anything above 1.0, so gain beyond that
-    // is applied to the samples in software by the audio callback
+    // Bytes of the next ready buffer already handed to the device callback.
+    int head_position = 0;
+    int frame_bytes = 0;
+    // Callback latency and largest observed callback size, in frames.
+    uint32_t latency_frames = 0;
+    uint32_t max_callback_frames = 0;
+    // Estimated end time of audio already handed to the device.
+    uint64_t play_end_us = 0;
+    uint32_t callbacks = 0;
+    // cubeb_stream_set_volume rejects anything above 1.0, so gain beyond that is instead
+    // applied to the samples in software by the audio callback.
     std::atomic<float> extra_gain{ 1.0f };
 
     // use the destructor to destroy the cubeb stream
@@ -59,6 +68,7 @@ public:
     AudioOutPortPtr open_port(int nb_channels, int freq, int nb_sample) override;
     void audio_output(AudioOutPort &out_port, const void *buffer) override;
     void set_volume(AudioOutPort &out_port, float volume) override;
+    int get_rest_sample(AudioOutPort &out_port) override;
     void switch_state(const bool pause) override;
     void wake_all_ports() override;
 };
