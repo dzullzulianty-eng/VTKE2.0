@@ -46,6 +46,13 @@ object InstallServiceController {
             putExtra(EXTRA_PATH, path)
         }
 
+    fun startBundledFirmware(context: Context): Long =
+        start(
+            context,
+            InstallOperationType.BUNDLED_FIRMWARE,
+            context.getString(org.vita3k.emulator.R.string.private_firmware_initializing)
+        ) {}
+
     fun startPkg(context: Context, path: String, zrif: String, licensePath: String?): Long =
         start(context, InstallOperationType.PKG, context.getString(org.vita3k.emulator.R.string.install_status_package)) {
             putExtra(EXTRA_PATH, path)

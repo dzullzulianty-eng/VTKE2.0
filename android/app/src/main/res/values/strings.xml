@@ -22,6 +22,15 @@
     <string name="private_firmware_verify_all_failed">Native firmware verification is incomplete. Missing components: %1$s</string>
     <string name="private_firmware_all_complete">All three PS Vita firmware components are installed and verified.</string>
 
+    <string name="startup_firmware_title">Menyiapkan sistem PS Vita</string>
+    <string name="startup_firmware_body">Firmware resmi sedang diunduh dan dipasang untuk persiapan pertama. Aplikasi akan membuka dashboard impor setelah pemeriksaan selesai.</string>
+    <string name="startup_firmware_failed_title">Firmware belum berhasil disiapkan</string>
+    <string name="startup_firmware_failed_body">Koneksi atau pemasangan firmware mengalami kendala. Kamu dapat mencoba kembali atau melanjutkan ke dashboard untuk memasang PUP secara manual.</string>
+    <string name="startup_firmware_retry">Coba lagi</string>
+    <string name="startup_firmware_continue">Lanjut ke impor game</string>
+    <string name="startup_game_title">Memuat Attack on Titan</string>
+    <string name="startup_game_body">Menyiapkan emulator dan memuat data game. Mohon jangan tutup aplikasi.</string>
+
     <!-- Common actions -->
     <string name="action_ok">OK</string>
     <string name="action_cancel">Cancel</string>

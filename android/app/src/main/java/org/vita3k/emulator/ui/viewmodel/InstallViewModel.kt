@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import org.vita3k.emulator.InstallServiceController
+import org.vita3k.emulator.InstallOperationType
 import org.vita3k.emulator.AndroidDiagnostics
 import org.vita3k.emulator.R
 import org.vita3k.emulator.data.InstallRepository
@@ -56,6 +57,8 @@ class InstallViewModel(application: Application) : AndroidViewModel(application)
         private set
     var completedInstallToken by mutableStateOf(0L)
         private set
+    var isBundledFirmwareOperation by mutableStateOf(false)
+        private set
 
     private var pendingPkgPath: String? = null
     private var pendingPkgLicensePath: String? = null
@@ -69,6 +72,7 @@ class InstallViewModel(application: Application) : AndroidViewModel(application)
                 }
 
                 installing = state.installing
+                isBundledFirmwareOperation = state.operationType == InstallOperationType.BUNDLED_FIRMWARE
                 progress = state.progress
                 statusMessage = state.statusMessage
                 installResult = state.installResult
@@ -111,6 +115,20 @@ class InstallViewModel(application: Application) : AndroidViewModel(application)
     fun installFirmware(path: String) {
         InstallServiceController.clearResult()
         InstallServiceController.startFirmware(getApplication(), path)
+    }
+
+    fun installBundledFirmware() {
+        if (InstallServiceController.state.value.installing) {
+            return
+        }
+        InstallServiceController.clearResult()
+        InstallServiceController.startBundledFirmware(getApplication())
+    }
+
+    fun dismissInstallResult() {
+        installResult = null
+        isBundledFirmwareOperation = false
+        InstallServiceController.clearResult()
     }
 
     fun onPkgPicked(path: String) {

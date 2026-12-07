@@ -26,11 +26,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import org.vita3k.emulator.BuildConfig
 import org.vita3k.emulator.MainActivity
 import org.vita3k.emulator.data.AppStorage
 import org.vita3k.emulator.data.AppInfo
 import org.vita3k.emulator.data.AttackOnTitanGame
 import org.vita3k.emulator.ui.screens.AppInfoSheet
+import org.vita3k.emulator.ui.screens.FirmwareBootstrapScreen
+import org.vita3k.emulator.ui.screens.GameLaunchLoadingScreen
 import org.vita3k.emulator.ui.screens.AppsListScreen
 import org.vita3k.emulator.ui.screens.InitialSetupScreen
 import org.vita3k.emulator.ui.screens.ArchiveInstallSourceDialog
@@ -46,6 +49,7 @@ import org.vita3k.emulator.ui.common.ImmersiveLandscapeEffect
 import org.vita3k.emulator.ui.viewmodel.AppsListViewModel
 import org.vita3k.emulator.ui.viewmodel.InstallViewModel
 import org.vita3k.emulator.ui.viewmodel.InstallType
+import org.vita3k.emulator.ui.viewmodel.InstallResultStatus
 import org.vita3k.emulator.ui.viewmodel.SettingsViewModel
 import org.vita3k.emulator.ui.viewmodel.UserManagementViewModel
 
@@ -92,30 +96,107 @@ fun AppNavigation(
     val startupGame = appsListViewModel.apps.firstOrNull { AttackOnTitanGame.matches(it.titleId) }
     var startupAutoLaunchChecked by rememberSaveable { mutableStateOf(false) }
     var startupAutoLaunchActive by remember { mutableStateOf(false) }
+    var firmwareBootstrapStarted by rememberSaveable { mutableStateOf(false) }
+    var firmwareBootstrapFailed by rememberSaveable { mutableStateOf(false) }
+    var firmwareBootstrapDismissed by rememberSaveable { mutableStateOf(false) }
+    val firmwareReady = appsListViewModel.firmwareInstallState.hasRequiredComponents
+    val showFirmwareBootstrap = BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED &&
+        appsListViewModel.initialized &&
+        !firmwareReady &&
+        !firmwareBootstrapDismissed
 
     ImmersiveLandscapeEffect(activity = activity, enabled = trophyRouteActive)
 
-    // On app startup, skip the single-game dashboard and launch the imported game
-    // directly. If the game is absent, keep the importer available; if firmware is
-    // incomplete, leave the dashboard available so the user can finish setup.
+    fun retryAutomaticFirmwareSetup() {
+        firmwareBootstrapFailed = false
+        firmwareBootstrapStarted = false
+        firmwareBootstrapDismissed = false
+        installViewModel.dismissInstallResult()
+    }
+
+    fun continueToImportDashboard() {
+        firmwareBootstrapFailed = false
+        firmwareBootstrapDismissed = true
+        firmwareBootstrapStarted = true
+        installViewModel.dismissInstallResult()
+        AppStorage.setInitialSetupCompleted(context, true)
+        if (currentBackStackEntry?.destination?.route != ROUTE_APPS_LIST) {
+            navController.navigate(ROUTE_APPS_LIST) {
+                launchSingleTop = true
+                if (startDestination == ROUTE_INITIAL_SETUP) {
+                    popUpTo(ROUTE_INITIAL_SETUP) { inclusive = true }
+                }
+            }
+        }
+    }
+
+    // First boot: wait for native initialization, install firmware automatically,
+    // then expose the import dashboard. Existing installations with valid firmware
+    // skip this stage. Public/default builds retain the original manual setup flow.
     LaunchedEffect(
         startDestination,
         appsListViewModel.initialized,
         appsListViewModel.loading,
+        firmwareReady,
+        installViewModel.installing,
+        firmwareBootstrapStarted,
+        firmwareBootstrapFailed,
+        firmwareBootstrapDismissed
+    ) {
+        if (!appsListViewModel.initialized || appsListViewModel.loading) {
+            return@LaunchedEffect
+        }
+
+        if (firmwareReady) {
+            if (startDestination == ROUTE_INITIAL_SETUP &&
+                !AppStorage.isInitialSetupCompleted(context)
+            ) {
+                AppStorage.setInitialSetupCompleted(context, true)
+                navController.navigate(ROUTE_APPS_LIST) {
+                    launchSingleTop = true
+                    popUpTo(ROUTE_INITIAL_SETUP) { inclusive = true }
+                }
+            }
+            return@LaunchedEffect
+        }
+
+        if (BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED &&
+            !firmwareBootstrapStarted &&
+            !firmwareBootstrapFailed &&
+            !firmwareBootstrapDismissed &&
+            !installViewModel.installing
+        ) {
+            firmwareBootstrapStarted = true
+            installViewModel.installBundledFirmware()
+        }
+    }
+
+    // Once the app list route is visible, launch the imported game directly.
+    // Importing a game during this session does not auto-launch it; the next app
+    // startup will find it and enter the game through the branded loading screen.
+    LaunchedEffect(
+        currentBackStackEntry?.destination?.route,
+        appsListViewModel.initialized,
+        appsListViewModel.loading,
         startupGame?.titleId,
-        appsListViewModel.firmwareInstallState.hasRequiredComponents
+        firmwareReady,
+        showFirmwareBootstrap,
+        firmwareBootstrapFailed
     ) {
         if (startupAutoLaunchChecked ||
-            startDestination != ROUTE_APPS_LIST ||
+            currentBackStackEntry?.destination?.route != ROUTE_APPS_LIST ||
             !appsListViewModel.initialized ||
-            appsListViewModel.loading
+            appsListViewModel.loading ||
+            !firmwareReady ||
+            showFirmwareBootstrap ||
+            firmwareBootstrapFailed
         ) {
             return@LaunchedEffect
         }
 
         if (startupGame == null) {
             startupAutoLaunchChecked = true
-        } else if (appsListViewModel.firmwareInstallState.hasRequiredComponents) {
+        } else {
             startupAutoLaunchChecked = true
             startupAutoLaunchActive = true
             onAppLaunch(startupGame)
@@ -139,6 +220,14 @@ fun AppNavigation(
         if (installViewModel.completedInstallToken != 0L) {
             appsListViewModel.reloadAppsList()
             settingsViewModel.load(titleId = null, force = true)
+
+            if (installViewModel.isBundledFirmwareOperation) {
+                if (installViewModel.installResult?.status == InstallResultStatus.SUCCESS) {
+                    installViewModel.dismissInstallResult()
+                } else {
+                    firmwareBootstrapFailed = true
+                }
+            }
         }
     }
 
@@ -235,14 +324,14 @@ fun AppNavigation(
         )
     }
 
-    if (installViewModel.installing) {
+    if (installViewModel.installing && !installViewModel.isBundledFirmwareOperation) {
         InstallProgressDialog(
             progress = installViewModel.progress,
             statusMessage = installViewModel.statusMessage
         )
     }
 
-    installViewModel.installResult?.let { result ->
+    if (!installViewModel.isBundledFirmwareOperation) installViewModel.installResult?.let { result ->
         InstallResultDialog(
             result = result,
             onConfirm = { selectedOptions -> installViewModel.confirmInstallResult(selectedOptions) }
@@ -284,14 +373,32 @@ fun AppNavigation(
                 }
             }
 
-            InitialSetupScreen(
-                firmwareInstallState = appsListViewModel.firmwareInstallState,
-                preferredLanguageIndex = settingsViewModel.config.sysLang,
-                onInstallFirmware = { requestInstallPicker(InstallType.FIRMWARE) },
-                dismissLabel = stringResource(org.vita3k.emulator.R.string.initial_setup_skip),
-                onSkip = completeSetup,
-                onFinish = completeSetup
-            )
+            when {
+                BuildConfig.PRIVATE_FIRMWARE_BUNDLE_ENABLED && !appsListViewModel.initialized -> {
+                    GameLaunchLoadingScreen(
+                        title = "Menyiapkan Vita3K",
+                        message = "Memeriksa sistem dan menyiapkan proses firmware pertama."
+                    )
+                }
+                showFirmwareBootstrap || firmwareBootstrapFailed -> {
+                    FirmwareBootstrapScreen(
+                        progressPercent = installViewModel.progress,
+                        statusMessage = installViewModel.statusMessage,
+                        failed = firmwareBootstrapFailed,
+                        errorMessage = installViewModel.installResult?.message.orEmpty(),
+                        onRetry = { retryAutomaticFirmwareSetup() },
+                        onContinue = { continueToImportDashboard() }
+                    )
+                }
+                else -> InitialSetupScreen(
+                    firmwareInstallState = appsListViewModel.firmwareInstallState,
+                    preferredLanguageIndex = settingsViewModel.config.sysLang,
+                    onInstallFirmware = { requestInstallPicker(InstallType.FIRMWARE) },
+                    dismissLabel = stringResource(org.vita3k.emulator.R.string.initial_setup_skip),
+                    onSkip = completeSetup,
+                    onFinish = completeSetup
+                )
+            }
         }
 
         composable(ROUTE_INITIAL_SETUP_MANUAL) {
@@ -306,20 +413,22 @@ fun AppNavigation(
         }
 
         composable(ROUTE_APPS_LIST) {
-            if (startupAutoLaunchActive) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                    }
+            when {
+                showFirmwareBootstrap || firmwareBootstrapFailed -> {
+                    FirmwareBootstrapScreen(
+                        progressPercent = installViewModel.progress,
+                        statusMessage = installViewModel.statusMessage,
+                        failed = firmwareBootstrapFailed,
+                        errorMessage = installViewModel.installResult?.message.orEmpty(),
+                        onRetry = { retryAutomaticFirmwareSetup() },
+                        onContinue = { continueToImportDashboard() }
+                    )
                 }
-            } else {
-                AppsListScreen(
+                startupAutoLaunchActive -> {
+                    GameLaunchLoadingScreen()
+                }
+                else -> {
+                    AppsListScreen(
                 apps = appsListViewModel.apps,
                 initialized = appsListViewModel.initialized,
                 loading = appsListViewModel.loading,
@@ -379,8 +488,9 @@ fun AppNavigation(
                         launchSingleTop = true
                     }
                 },
-                onCreateAppShortcut = onCreateAppShortcut
-                )
+                    onCreateAppShortcut = onCreateAppShortcut
+                    )
+                }
             }
         }
 
