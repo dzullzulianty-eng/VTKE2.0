@@ -135,10 +135,7 @@ SDLMAIN_DECLSPEC int SDL_main(int argc, char *argv[]) {
     LOG_INFO("Android game session starting for title ID '{}'.", title_id);
 
     const sdl_frontend::Hooks hooks{
-        .on_init = [emuenv] {
-            LOG_INFO("SDL frontend initialized for Android game session.");
-            set_display_rotation(emuenv->motion, get_display_rotation());
-        },
+        .on_init = [emuenv] { set_display_rotation(emuenv->motion, get_display_rotation()); },
         .on_window = [](SDL_Window *window) { ime::set_sdl_window(window); },
         .on_launch = [](const std::string &game_id) {
             LOG_INFO("Guest application launch callback: '{}'.", game_id);
