@@ -207,6 +207,45 @@ if (embedPrivateFirmwareEnabled) {
     tasks.named("preBuild").configure {
         dependsOn(preparePrivateFirmwareAssets)
     }
+
+    // Explicit post-build proof that all expected PUP assets are inside the APK.
+    tasks.register("verifyReleaseFirmwareAssets") {
+        dependsOn("assembleRelease")
+        doLast {
+            File apkFile = file("$buildDir/outputs/apk/release/app-release.apk")
+            if (!apkFile.isFile()) {
+                throw new GradleException("Release APK was not produced: $apkFile")
+            }
+
+            new java.util.zip.ZipFile(apkFile).withCloseable { archive ->
+                privateFirmwareFiles.each { firmware ->
+                    String entryName = "assets/private-firmware/${firmware.name}"
+                    def entry = archive.getEntry(entryName)
+                    if (entry == null || entry.size != firmware.size) {
+                        throw new GradleException(
+                            "APK is missing ${entryName} or its size does not match."
+                        )
+                    }
+
+                    def digest = java.security.MessageDigest.getInstance("SHA-256")
+                    archive.getInputStream(entry).withCloseable { input ->
+                        byte[] buffer = new byte[1024 * 1024]
+                        int count
+                        while ((count = input.read(buffer)) >= 0) {
+                            if (count > 0) digest.update(buffer, 0, count)
+                        }
+                    }
+                    String actualHash = digest.digest().encodeHex().toString()
+                    if (!actualHash.equalsIgnoreCase(firmware.sha256)) {
+                        throw new GradleException(
+                            "APK asset integrity check failed for ${firmware.name}."
+                        )
+                    }
+                }
+            }
+            logger.lifecycle("Verified all three PS Vita PUP assets inside ${apkFile}.")
+        }
+    }
 }
 
 dependencies {
