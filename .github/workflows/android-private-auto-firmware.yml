@@ -1,4 +1,4 @@
-name: Android private auto-firmware APK
+name: Android private embedded-firmware APK
 
 on:
   push:
@@ -26,13 +26,27 @@ concurrency:
 
 jobs:
   build-android:
-    name: Build ARM64 Android APK
+    name: Build ARM64 Android APK with embedded PUPs
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
       VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-binary-cache
       CCACHE_COMPILERCHECK: '%compiler% --version'
     steps:
+      # Do not handle Sony firmware or upload a firmware-containing APK from a public repository.
+      - name: Require private GitHub repository
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VISIBILITY="$(gh api "repos/${GITHUB_REPOSITORY}" --jq .visibility)"
+          if [[ "$VISIBILITY" != "private" ]]; then
+            echo "::error::This firmware-containing build is blocked because ${GITHUB_REPOSITORY} is $VISIBILITY. Change the repository visibility to Private, then run this workflow again."
+            exit 1
+          fi
+          echo "Private repository confirmed."
+
       - name: Checkout source
         uses: actions/checkout@v4
         with:
@@ -47,8 +61,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # Use the runner's preinstalled Android SDK instead of the setup-android
-      # action which failed before sdkmanager could run on the earlier workflow.
+      # Use the runner's preinstalled Android SDK instead of setup-android.
       - name: Configure Android SDK, NDK and CMake
         shell: bash
         run: |
@@ -125,12 +138,52 @@ jobs:
           source ./.ci/common.sh
           download_android_strings android/app/src/main/res
 
-      - name: Build APK with automatic official firmware download
+      # PUP files stay on the private runner and are excluded from Git by .gitignore.
+      - name: Download and verify official PS Vita PUP packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          PUP_DIR="android/app/private-firmware"
+          mkdir -p "$PUP_DIR"
+
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 --max-time 1800 \
+            "http://dsa01.psv.update.playstation.net/update/psv/image/2022_0209/rel_f2c7b12fe85496ec88a0391b514d6e3b/PSVUPDAT.PUP" \
+            --output "$PUP_DIR/PSVUPDAT.PUP"
+
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 --max-time 1800 \
+            "http://dus01.psp2.update.playstation.net/update/psp2/image/2019_0924/sd_8b5f60b56c3da8365b973dba570c53a5/PSP2UPDAT.PUP?dest=us" \
+            --output "$PUP_DIR/PSP2UPDAT_FONT.PUP"
+
+          curl --fail --location --retry 5 --retry-all-errors --connect-timeout 30 --max-time 1800 \
+            "http://dus01.psp2.update.playstation.net/update/psp2/image/2022_0209/pre_efd1ef6c1cc2fe92e72e9e783e421237/PSP2UPDAT.PUP?dest=us" \
+            --output "$PUP_DIR/PSP2UPDAT_PREINST.PUP"
+
+          verify_pup() {
+            local file="$1"
+            local expected_size="$2"
+            local expected_sha="$3"
+            local actual_size
+            actual_size="$(stat -c '%s' "$file")"
+            if [[ "$actual_size" != "$expected_size" ]]; then
+              echo "::error::Unexpected size for $file: $actual_size (expected $expected_size)"
+              exit 1
+            fi
+            printf '%s  %s\n' "$expected_sha" "$file" | sha256sum --check --strict
+          }
+
+          verify_pup "$PUP_DIR/PSVUPDAT.PUP" 133834240 6ef6dc8da6db026f28647713e473486d770087a605c52a8d751bfca7478386cf
+          verify_pup "$PUP_DIR/PSP2UPDAT_FONT.PUP" 56768512 f372d306a7f2711125bea29aa75cbcb1eb19724e9648478fba07b8d655b37344
+          verify_pup "$PUP_DIR/PSP2UPDAT_PREINST.PUP" 128798720 339d1439eb329cfbd1a936f0a1563458e0555ef52975486b2844e24b6049e33e
+
+          echo "All 3 official PUP packages passed size and SHA-256 checks."
+
+      - name: Build APK and verify embedded firmware assets
         working-directory: android
         run: |
           chmod +x ./gradlew
-          ./gradlew :app:assembleRelease \
+          ./gradlew :app:verifyReleaseFirmwareAssets \
             -PprivateFirmwareBundle=true \
+            -PembedPrivateFirmware=true \
             --no-daemon \
             --stacktrace
 
@@ -141,11 +194,12 @@ jobs:
           APK="android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           ls -lh "$APK"
+          unzip -l "$APK" | grep -E 'assets/private-firmware/(PSVUPDAT|PSP2UPDAT_)'
 
-      - name: Upload personal-use APK artifact
+      - name: Upload private personal-use APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTKE2-private-auto-firmware-android-arm64
+          name: VTKE2-private-embedded-firmware-android-arm64
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
