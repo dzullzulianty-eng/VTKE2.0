@@ -41,7 +41,6 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -123,7 +122,6 @@ object EmulationPauseMenuHost {
 private enum class PauseMenuTab(val labelRes: Int, val icon: ImageVector) {
     Session(R.string.emulation_tab_session, Icons.Default.Pause),
     Controls(R.string.emulation_tab_controls, Icons.Default.TouchApp),
-    Controller(R.string.emulation_tab_controller, Icons.Default.SportsEsports),
     Settings(R.string.emulation_tab_settings, Icons.Default.Settings)
 }
 
@@ -403,7 +401,7 @@ private fun PauseDrawer(
             .fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.36f))
     ) {
         Column(
             modifier = Modifier
@@ -436,11 +434,6 @@ private fun PauseDrawer(
                     onNeedsRestart = onNeedsRestart
                 )
                 PauseMenuTab.Controls -> ControlsTab(
-                    activity = activity,
-                    sessionViewModel = sessionViewModel,
-                    onShowHelp = onShowHelp
-                )
-                PauseMenuTab.Controller -> ControllerTab(
                     activity = activity,
                     sessionViewModel = sessionViewModel,
                     globalSettingsViewModel = globalSettingsViewModel,
@@ -731,69 +724,67 @@ private fun CustomConfigSection(
 private fun ControlsTab(
     activity: Emulator,
     sessionViewModel: EmulationSessionViewModel,
-    onShowHelp: (SettingsHelpEntry) -> Unit
-) {
-    val uiState = sessionViewModel.uiState
-
-    OverlaySettingsRows(
-        overlayConfig = sessionViewModel.currentOverlayConfig(),
-        onOverlayConfigChange = { updated ->
-            sessionViewModel.updateOverlayConfig(activity) { updated }
-        },
-        onShowHelp = onShowHelp,
-        controllerConnected = uiState.controllerConnected,
-        onStartControlsEditor = { sessionViewModel.startControlsEditor(activity) },
-        onResetControlsLayout = { sessionViewModel.resetControlsLayout(activity) }
-    )
-}
-
-@Composable
-private fun ControllerTab(
-    activity: Emulator,
-    sessionViewModel: EmulationSessionViewModel,
     globalSettingsViewModel: SettingsViewModel,
     connectedGamepads: List<org.vita3k.emulator.ConnectedGamepad>,
     onShowHelp: (SettingsHelpEntry) -> Unit
 ) {
-    if (!globalSettingsViewModel.isLoaded(titleId = null)) {
-        SettingsLoadingState(modifier = Modifier.fillMaxWidth())
-        return
-    }
+    val uiState = sessionViewModel.uiState
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            OutlinedButton(
-                onClick = { globalSettingsViewModel.discardChanges() },
-                enabled = globalSettingsViewModel.isDirty && !globalSettingsViewModel.saving,
-                modifier = Modifier.weight(1f)
-            ) {
-                Text(stringResource(R.string.settings_discard))
-            }
-            FilledTonalButton(
-                onClick = {
-                    globalSettingsViewModel.save { _ ->
-                        globalSettingsViewModel.load(titleId = null, force = true)
-                        sessionViewModel.showStatusMessage(activity.getString(R.string.emulation_settings_saved))
+    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // Touch overlay options remain unchanged.
+        OverlaySettingsRows(
+            overlayConfig = sessionViewModel.currentOverlayConfig(),
+            onOverlayConfigChange = { updated ->
+                sessionViewModel.updateOverlayConfig(activity) { updated }
+            },
+            onShowHelp = onShowHelp,
+            controllerConnected = uiState.controllerConnected,
+            onStartControlsEditor = { sessionViewModel.startControlsEditor(activity) },
+            onResetControlsLayout = { sessionViewModel.resetControlsLayout(activity) }
+        )
+
+        // Physical gamepad mapping is retained inside the same Controls tab.
+        if (!globalSettingsViewModel.isLoaded(titleId = null)) {
+            SettingsLoadingState(modifier = Modifier.fillMaxWidth())
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { globalSettingsViewModel.discardChanges() },
+                        enabled = globalSettingsViewModel.isDirty && !globalSettingsViewModel.saving,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(stringResource(R.string.settings_discard))
                     }
-                },
-                enabled = globalSettingsViewModel.isDirty && !globalSettingsViewModel.saving,
-                modifier = Modifier.weight(1f)
-            ) {
-                Icon(Icons.Default.Save, contentDescription = null)
-                Spacer(modifier = Modifier.padding(horizontal = 4.dp))
-                Text(stringResource(R.string.settings_save_cd))
+                    FilledTonalButton(
+                        onClick = {
+                            globalSettingsViewModel.save { _ ->
+                                globalSettingsViewModel.load(titleId = null, force = true)
+                                sessionViewModel.showStatusMessage(
+                                    activity.getString(R.string.emulation_settings_saved)
+                                )
+                            }
+                        },
+                        enabled = globalSettingsViewModel.isDirty && !globalSettingsViewModel.saving,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Save, contentDescription = null)
+                        Spacer(modifier = Modifier.padding(horizontal = 4.dp))
+                        Text(stringResource(R.string.settings_save_cd))
+                    }
+                }
+
+                ControllerMappingSections(
+                    cfg = globalSettingsViewModel.config,
+                    connectedGamepads = connectedGamepads,
+                    onUpdate = globalSettingsViewModel::update,
+                    onShowHelp = onShowHelp
+                )
             }
         }
-
-        ControllerMappingSections(
-            cfg = globalSettingsViewModel.config,
-            connectedGamepads = connectedGamepads,
-            onUpdate = globalSettingsViewModel::update,
-            onShowHelp = onShowHelp
-        )
     }
 }
 
