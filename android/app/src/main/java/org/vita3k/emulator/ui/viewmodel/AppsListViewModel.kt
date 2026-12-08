@@ -371,6 +371,7 @@ class AppsListViewModel(application: Application) : AndroidViewModel(application
         apps.addAll(sorted)
     }
 
+
     private companion object {
         const val TAG = "AppsListViewModel"
     }
