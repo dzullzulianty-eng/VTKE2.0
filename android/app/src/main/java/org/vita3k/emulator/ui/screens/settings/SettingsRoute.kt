@@ -342,7 +342,8 @@ fun SettingsRoute(
                 isPerApp = isPerApp,
                 backendRenderer = viewModel.config.backendRenderer,
                 showCustomDriverOptions = viewModel.showCustomDriverOptions,
-                showTurboModeOption = viewModel.showCustomDriverOptions
+                showTurboModeOption = viewModel.showCustomDriverOptions,
+                isAttackOnTitanWingsOfFreedom = isAttackOnTitanWingsOfFreedom
             )
 
             Box(
