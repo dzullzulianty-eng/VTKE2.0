@@ -29,7 +29,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,34 +54,87 @@ fun FirmwareBootstrapScreen(
     )
 
     StartupScreenBackdrop {
-        Image(
-            painter = painterResource(R.mipmap.ic_launcher),
-            contentDescription = stringResource(R.string.app_name),
-            modifier = Modifier.size(88.dp)
-        )
+        if (failed) {
+            Text(
+                text = stringResource(R.string.startup_firmware_failed_title),
+                color = Color(0xFFFFD166),
+                fontSize = 25.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.startup_firmware_failed_body),
+                color = Color(0xFFB8C7D6),
+                fontSize = 17.sp,
+                lineHeight = 24.sp,
+                textAlign = TextAlign.Center
+            )
+        } else {
+            Text(
+                text = buildAnnotatedString {
+                    withStyle(SpanStyle(color = Color(0xFF62E8FF))) {
+                        append("HARAP ")
+                    }
+                    withStyle(SpanStyle(color = Color(0xFFFFD166))) {
+                        append("TUNGGU")
+                    }
+                },
+                fontSize = 29.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center,
+                letterSpacing = 0.5.sp
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = "Unduhan firmware sedang berlangsung.",
+                color = Color(0xFFFF82C8),
+                fontSize = 19.sp,
+                lineHeight = 26.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(5.dp))
+            Text(
+                text = "Please wait while the firmware is downloading.",
+                color = Color(0xFF8ED7FF),
+                fontSize = 18.sp,
+                lineHeight = 25.sp,
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+            Text(
+                text = "Pastikan koneksi internet aktif. Siapkan kuota sekitar",
+                color = Color(0xFFFFD166),
+                fontSize = 16.sp,
+                lineHeight = 23.sp,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "ABOUT 400 MB",
+                color = Color(0xFF75F0B5),
+                fontSize = 27.sp,
+                fontWeight = FontWeight.ExtraBold,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                text = "agar game dapat berjalan.",
+                color = Color(0xFFFF82C8),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(7.dp))
+            Text(
+                text = "Keep your internet connection active. Allow about 400 MB of mobile data so the game can run.",
+                color = Color(0xFF8ED7FF),
+                fontSize = 16.sp,
+                lineHeight = 23.sp,
+                textAlign = TextAlign.Center
+            )
+        }
         Spacer(modifier = Modifier.height(22.dp))
-        Text(
-            text = stringResource(
-                if (failed) R.string.startup_firmware_failed_title
-                else R.string.startup_firmware_title
-            ),
-            color = Color.White,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(10.dp))
-        Text(
-            text = stringResource(
-                if (failed) R.string.startup_firmware_failed_body
-                else R.string.startup_firmware_body
-            ),
-            color = Color(0xFFB8C7D6),
-            fontSize = 14.sp,
-            lineHeight = 21.sp,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(26.dp))
         Surface(
             color = Color.White.copy(alpha = 0.08f),
             shape = RoundedCornerShape(18.dp)
