@@ -432,6 +432,10 @@
     <string name="settings_gpu_async_pipeline_desc">Allow pipelines to be compiled concurrently on multiple concurrent threads.\nThis decreases pipeline compilation stutter at the cost of temporary graphical glitches.</string>
     <string name="settings_gpu_screen_filter">Screen Filter</string>
     <string name="settings_gpu_screen_filter_desc">Select the final image filter to apply.</string>
+    <string name="settings_gpu_output_resolution">Output Resolution</string>
+    <string name="settings_gpu_output_resolution_desc">Select the Vulkan base render height before the Scale Resolution multiplier. Native uses 544p; Performance uses a lower 400p base. Save settings and restart emulation to apply.</string>
+    <string name="settings_gpu_output_resolution_native">Native (544p)</string>
+    <string name="settings_gpu_output_resolution_400">Performance (400p)</string>
     <string name="settings_gpu_resolution">Scale Resolution</string>
     <string name="settings_gpu_resolution_desc">Scale the Vita native internal render size (960x544). For example, 0.75x renders at about 720x408 and 0.50x at 480x272 before presentation scaling to the Android display. Higher multipliers increase GPU workload. Attack on Titan is limited to 0.50x..1.00x to avoid unnecessary upscaling. Save settings and restart emulation to apply.</string>
     <string name="settings_gpu_resolution_val">%1$s\u00D7</string>
