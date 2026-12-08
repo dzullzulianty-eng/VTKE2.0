@@ -212,12 +212,20 @@ fun SettingsRoute(
     }
 
     fun saveSettings(onSaved: (List<RestartRequiredSetting>) -> Unit) {
-        if (overlayDirty) {
-            persistOverlayStateChanges()
-        }
+        // Commit emulator settings first. Persist the separate overlay profile only
+        // after the main save succeeds, so a failed native write cannot partially
+        // apply a combined Save operation.
         if (viewModel.isDirty) {
-            viewModel.save(forceCustomConfig = isPerApp, onSaved = onSaved)
+            viewModel.save(forceCustomConfig = isPerApp) { restartRequired ->
+                if (overlayState != originalOverlayState) {
+                    persistOverlayStateChanges()
+                }
+                onSaved(restartRequired)
+            }
         } else {
+            if (overlayState != originalOverlayState) {
+                persistOverlayStateChanges()
+            }
             onSaved(emptyList())
         }
     }
@@ -498,8 +506,9 @@ fun SettingsRoute(
             confirmButton = {
                 TextButton(onClick = {
                     showClearAllCustomConfigsDialog = false
-                    OverlayStore.clearAllGameOverrides(context)
-                    viewModel.clearAllCustomConfigs()
+                    viewModel.clearAllCustomConfigs {
+                        OverlayStore.clearAllGameOverrides(context)
+                    }
                 }) {
                     Text(
                         text = stringResource(R.string.action_delete),
