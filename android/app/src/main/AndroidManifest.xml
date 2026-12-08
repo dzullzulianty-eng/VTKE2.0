@@ -126,7 +126,7 @@
             android:launchMode="singleTop"
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation"
             android:preferMinimalPostProcessing="true"
-            android:theme="@style/Theme.Design.NoActionBar"
+            android:theme="@style/Theme.Vita3K.Emulator"
             android:exported="true"
             tools:targetApi="r">
 
