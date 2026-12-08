@@ -19,10 +19,10 @@
 #include "util/log.h"
 
 #include <algorithm>
+#include <cassert>
 #include <chrono>
 #include <cstdint>
 #include <cstring>
-#include <cassert>
 
 static void apply_extra_gain(uint8_t *buffer, int nb_bytes, float gain) {
     if (gain == 1.0f)
