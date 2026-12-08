@@ -141,6 +141,9 @@ public class Emulator extends SDLActivity
     @Keep
     public void setCurrentGameId(String gameId){
         AndroidDiagnostics.setActiveGameId(gameId);
+        if (gameId != null && !gameId.isEmpty()) {
+            AndroidDiagnostics.recordGameSessionLifecycle(this, "NATIVE_GAME_ID_ACTIVE");
+        }
         runOnUiThread(() -> {
             currentGameId = gameId != null ? gameId : "";
             refreshControllerOverlayScope();
