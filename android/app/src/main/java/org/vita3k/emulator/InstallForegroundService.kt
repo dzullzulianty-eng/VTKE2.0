@@ -1289,7 +1289,6 @@ class InstallForegroundService : Service() {
         private const val COPY_BUFFER_SIZE = 64 * 1024
         private const val DOWNLOAD_CONNECT_TIMEOUT_MS = 30_000
         private const val DOWNLOAD_READ_TIMEOUT_MS = 60_000
-        private const val DOWNLOAD_SYNC_INTERVAL_BYTES = 1024L * 1024L
         private const val FIRMWARE_BLOCK_SIZE = 1024L * 1024L
         private const val FIRMWARE_CHECKPOINT_VERSION = "VITA3K_FW_BLOCKS_V2"
         private val CONTENT_RANGE_REGEX = Regex("""bytes (\d+)-(\d+)/(\d+)""")
