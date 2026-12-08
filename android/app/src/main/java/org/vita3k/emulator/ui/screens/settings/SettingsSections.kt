@@ -36,6 +36,7 @@ import org.vita3k.emulator.ConnectedGamepad
 import org.vita3k.emulator.data.CustomDriverLoadStatus
 import org.vita3k.emulator.data.EmulatorConfig
 import org.vita3k.emulator.data.FirmwareLinks
+import org.vita3k.emulator.data.HelioG88PerformanceProfiles
 import org.vita3k.emulator.data.UiLanguages
 import org.vita3k.emulator.overlay.OverlayConfig
 import kotlin.math.roundToInt
@@ -507,6 +508,39 @@ private fun GpuSettingsSection(
                 }
                 Text(
                     text = stringResource(R.string.settings_gpu_apply_ac3_profile_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (isPerApp && isAttackOnTitanWingsOfFreedom) {
+                FilledTonalButton(
+                    onClick = {
+                        onUpdate {
+                            HelioG88PerformanceProfiles.applyStableVulkan(this)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.settings_gpu_apply_helio_g88_profile))
+                }
+                Text(
+                    text = stringResource(R.string.settings_gpu_apply_helio_g88_profile_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = {
+                        onUpdate {
+                            HelioG88PerformanceProfiles.applyOpenGlFallback(this)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.settings_gpu_apply_helio_g88_fallback))
+                }
+                Text(
+                    text = stringResource(R.string.settings_gpu_apply_helio_g88_fallback_desc),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
