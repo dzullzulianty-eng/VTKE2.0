@@ -287,11 +287,21 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
     fun deleteCustomConfig(onDeleted: ((List<RestartRequiredSetting>) -> Unit)? = null) {
         val id = titleId ?: return
         viewModelScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                SettingsRepository.deleteCustomConfig(id)
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    SettingsRepository.deleteCustomConfig(id)
+                }
+                applySnapshot(id, routeKey(id), result.snapshot)
+                onDeleted?.invoke(result.restartRequiredSettings)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AndroidDiagnostics.recordError("SETTINGS_DELETE_CUSTOM_CONFIG_FAILED titleId=$id", error)
+                operationResult = SettingsOperationResult(
+                    str(R.string.install_error_generic, error.message ?: ""),
+                    true
+                )
             }
-            applySnapshot(id, routeKey(id), result.snapshot)
-            onDeleted?.invoke(result.restartRequiredSettings)
         }
     }
 
@@ -301,15 +311,26 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         modulesSearch = ""
     }
 
-    fun clearAllCustomConfigs() {
+    fun clearAllCustomConfigs(onCleared: (() -> Unit)? = null) {
         viewModelScope.launch {
-            val deletedCount = withContext(Dispatchers.IO) {
-                SettingsRepository.clearAllCustomConfigs()
+            try {
+                val deletedCount = withContext(Dispatchers.IO) {
+                    SettingsRepository.clearAllCustomConfigs()
+                }
+                onCleared?.invoke()
+                operationResult = SettingsOperationResult(
+                    str(R.string.settings_clear_all_custom_configs_success, deletedCount),
+                    false
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AndroidDiagnostics.recordError("SETTINGS_CLEAR_CUSTOM_CONFIGS_FAILED", error)
+                operationResult = SettingsOperationResult(
+                    str(R.string.install_error_generic, error.message ?: ""),
+                    true
+                )
             }
-            operationResult = SettingsOperationResult(
-                str(R.string.settings_clear_all_custom_configs_success, deletedCount),
-                false
-            )
         }
     }
 
