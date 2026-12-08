@@ -739,7 +739,11 @@ SettingsCommitResult commit_settings(EmuEnvState &emuenv, const Config &desired_
         Config persisted_cfg;
         persisted_cfg = emuenv.cfg;
         persisted_cfg.current_config = desired_cfg.current_config;
-        config::save_current_config(persisted_cfg, emuenv.config_path, scope_app_path, true);
+        if (!config::save_current_config(persisted_cfg, emuenv.config_path, scope_app_path, true)) {
+            LOG_ERROR("Failed to persist per-game settings for {}", scope_app_path);
+            result.persistence_succeeded = false;
+            return result;
+        }
 
         result.custom_config_created = !had_custom_config;
         result.active_source_is_custom = true;
@@ -762,7 +766,11 @@ SettingsCommitResult commit_settings(EmuEnvState &emuenv, const Config &desired_
     persisted_cfg = emuenv.cfg;
     persisted_cfg = desired_cfg;
     persisted_cfg.current_config = desired_cfg.current_config;
-    config::save_current_config(persisted_cfg, emuenv.config_path, {}, false);
+    if (!config::save_current_config(persisted_cfg, emuenv.config_path, {}, false)) {
+        LOG_ERROR("Failed to persist global emulator settings");
+        result.persistence_succeeded = false;
+        return result;
+    }
     emuenv.cfg = persisted_cfg;
 
     if (!active_profile) {
