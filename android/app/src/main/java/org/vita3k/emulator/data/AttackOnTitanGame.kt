@@ -18,6 +18,7 @@ internal object AttackOnTitanGame {
         "PCSE00812", // USA
         "PCSB00898", // Europe / Australia
         "PCSG00762", // Japan
+        "PCSH00253", // Asia
         "PCSH00257"  // Korea
     )
 
