@@ -6,6 +6,14 @@ on:
       - android-global-graphics-optimization
     paths:
       - "android/**"
+      - "vita3k/**"
+      - "data/**"
+      - "external/**"
+      - "cmake/**"
+      - "CMakeLists.txt"
+      - "vcpkg.json"
+      - ".gitmodules"
+      - ".ci/**"
       - ".github/workflows/android-private-auto-firmware.yml"
   workflow_dispatch:
 
@@ -21,9 +29,17 @@ jobs:
     name: Build ARM64 Android APK
     runs-on: ubuntu-24.04
     timeout-minutes: 180
+    env:
+      VCPKG_DEFAULT_BINARY_CACHE: ${{ github.workspace }}/.vcpkg-binary-cache
+      CCACHE_COMPILERCHECK: '%compiler% --version'
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check out pinned submodules
+        run: git submodule update --init --recursive --depth 1 --jobs 8
 
       - name: Set up Java 17
         uses: actions/setup-java@v4
@@ -31,10 +47,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # GitHub's ubuntu-24.04 image already provides the Android SDK.
-      # Avoid the setup-android action here: it was the failing step in the
-      # previous runs, before sdkmanager or Gradle could execute.
-      - name: Configure preinstalled Android SDK
+      # Use the runner's preinstalled Android SDK instead of the setup-android
+      # action which failed before sdkmanager could run on the earlier workflow.
+      - name: Configure Android SDK, NDK and CMake
         shell: bash
         run: |
           set -euo pipefail
@@ -50,7 +65,6 @@ jobs:
           fi
           if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
             echo "::error::sdkmanager was not found under $SDK_ROOT"
-            find "$SDK_ROOT" -maxdepth 4 -type f -name sdkmanager -print || true
             exit 1
           fi
 
@@ -58,10 +72,6 @@ jobs:
           echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
           echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
           echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
-          echo "Using SDK: $SDK_ROOT"
-          echo "Using sdkmanager: $SDKMANAGER"
-          "$SDKMANAGER" --version
-
           set +o pipefail
           yes | "$SDKMANAGER" --licenses >/dev/null
           set -o pipefail
@@ -73,17 +83,47 @@ jobs:
             "ndk;30.0.16248370" \
             "cmake;3.22.1"
 
-      - name: Verify Android toolchain
+          NDK_ROOT="$SDK_ROOT/ndk/30.0.16248370"
+          test -f "$NDK_ROOT/build/cmake/android.toolchain.cmake"
+          echo "ANDROID_NDK_HOME=$NDK_ROOT" >> "$GITHUB_ENV"
+
+      - name: Configure vcpkg
+        shell: bash
+        run: |
+          set -euo pipefail
+          VCPKG_ROOT_CANDIDATE="/usr/local/share/vcpkg"
+          if [[ ! -f "$VCPKG_ROOT_CANDIDATE/scripts/buildsystems/vcpkg.cmake" ]]; then
+            VCPKG_ROOT_CANDIDATE="$RUNNER_TEMP/vcpkg"
+            git clone --depth 1 https://github.com/microsoft/vcpkg.git "$VCPKG_ROOT_CANDIDATE"
+            "$VCPKG_ROOT_CANDIDATE/bootstrap-vcpkg.sh" -disableMetrics
+          fi
+          test -f "$VCPKG_ROOT_CANDIDATE/scripts/buildsystems/vcpkg.cmake"
+          echo "VCPKG_ROOT=$VCPKG_ROOT_CANDIDATE" >> "$GITHUB_ENV"
+          mkdir -p "$VCPKG_DEFAULT_BINARY_CACHE"
+          echo "Using vcpkg at $VCPKG_ROOT_CANDIDATE"
+
+      - name: Verify Android native toolchain
         shell: bash
         run: |
           set -euo pipefail
           test -d "$ANDROID_SDK_ROOT/platforms/android-37.2"
           test -d "$ANDROID_SDK_ROOT/build-tools/37.0.0"
-          test -d "$ANDROID_SDK_ROOT/ndk/30.0.16248370"
-          test -d "$ANDROID_SDK_ROOT/cmake/3.22.1"
+          test -f "$ANDROID_NDK_HOME/build/cmake/android.toolchain.cmake"
+          test -f "$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake"
           java -version
           cmake --version
-          "${ANDROID_SDK_ROOT}/ndk/30.0.16248370/ndk-build" --version
+          "$VCPKG_ROOT/vcpkg" version
+
+      - name: Prepare Android assets and translations
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p android/app/assets
+          rm -rf android/app/assets/data android/app/assets/shaders-builtin
+          cp -r data android/app/assets/data
+          cp -r vita3k/shaders-builtin android/app/assets/shaders-builtin
+          source ./.ci/common.sh
+          download_android_strings android/app/src/main/res
 
       - name: Build APK with automatic official firmware download
         working-directory: android
@@ -94,10 +134,18 @@ jobs:
             --no-daemon \
             --stacktrace
 
+      - name: Verify APK output
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          ls -lh "$APK"
+
       - name: Upload personal-use APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: VTKE2-private-auto-firmware-android-arm64
-          path: android/app/build/outputs/apk/release/*.apk
+          path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
