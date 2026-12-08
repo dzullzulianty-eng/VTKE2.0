@@ -4,11 +4,12 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:installLocation="auto">
 
-    <!-- Vulkan 1.0 -->
+    <!-- Vulkan is optional for installation and firmware setup.
+         A compatible Vulkan device/driver is required for game rendering. -->
     <uses-feature
         android:name="android.hardware.vulkan.version"
         android:version="0x400000"
-        android:required="true" />
+        android:required="false" />
 
     <!-- OpenGL ES 3.2 -->
     <uses-feature
