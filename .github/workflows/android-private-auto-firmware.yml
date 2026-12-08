@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - android-global-graphics-optimization
+      - aot-attack-overlay-parallel-app
     paths:
       - "android/**"
       - "vita3k/**"
@@ -157,7 +158,7 @@ jobs:
       - name: Upload personal-use APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: VTKE2-private-auto-firmware-android-arm64
+          name: AOT-Wings-of-Freedom-private-auto-firmware-android-arm64
           path: android/app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 7
