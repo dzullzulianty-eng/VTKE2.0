@@ -604,16 +604,16 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
             R.drawable.dpad_up, R.drawable.dpad_up_left,
             ButtonType.DPAD_UP, ControlId.dup, ControlId.ddown,
             ControlId.dleft, ControlId.dright, layout, layoutBounds,
-            mScale * 0.78f, mOpacity));
+            mScale * 0.78f, mOpacity, true));
 
     overlayJoysticks.add(initializeOverlayJoystick(getContext(), R.drawable.joystick_range,
             R.drawable.joystick, R.drawable.joystick_pressed,
             ButtonType.STICK_LEFT, ControlId.axis_left_x, ControlId.axis_left_y,
-            layout, layoutBounds, mScale * 0.94f, mOpacity));
+            layout, layoutBounds, mScale * 0.94f, mOpacity, true));
     overlayJoysticks.add(initializeOverlayJoystick(getContext(), R.drawable.joystick_range,
             R.drawable.joystick, R.drawable.joystick_pressed,
             ButtonType.STICK_RIGHT, ControlId.axis_right_x, ControlId.axis_right_y,
-            layout, layoutBounds, mScale * 0.94f, mOpacity));
+            layout, layoutBounds, mScale * 0.94f, mOpacity, true));
   }
 
   private static InputOverlayDrawableButton initializeAttackOnTitanButton(Context context,
@@ -711,16 +711,16 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
               R.drawable.dpad_up,
               R.drawable.dpad_up_left,
               ButtonType.DPAD_UP, ControlId.dup, ControlId.ddown,
-              ControlId.dleft, ControlId.dright, layout, layoutBounds, mScale, mOpacity));
+              ControlId.dleft, ControlId.dright, layout, layoutBounds, mScale, mOpacity, false));
 
       overlayJoysticks.add(initializeOverlayJoystick(getContext(), R.drawable.joystick_range,
               R.drawable.joystick, R.drawable.joystick_pressed,
               ButtonType.STICK_LEFT, ControlId.axis_left_x,
-              ControlId.axis_left_y, layout, layoutBounds, mScale, mOpacity));
+              ControlId.axis_left_y, layout, layoutBounds, mScale, mOpacity, false));
       overlayJoysticks.add(initializeOverlayJoystick(getContext(), R.drawable.joystick_range,
               R.drawable.joystick, R.drawable.joystick_pressed,
               ButtonType.STICK_RIGHT, ControlId.axis_right_x,
-              ControlId.axis_right_y, layout, layoutBounds, mScale, mOpacity));
+              ControlId.axis_right_y, layout, layoutBounds, mScale, mOpacity, false));
   }
 
   public void refreshControls()
@@ -859,7 +859,8 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
           OverlayLayout layout,
           LayoutBounds layoutBounds,
           float globalScale,
-          int globalOpacity)
+          int globalOpacity,
+          boolean canvasStyle)
   {
     // Resources handle for fetching the initial Drawable resource.
     final Resources res = context.getResources();
@@ -881,7 +882,7 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
     final InputOverlayDrawableDpad overlayDrawable =
             new InputOverlayDrawableDpad(res, defaultStateBitmap,
                     pressedOneDirectionStateBitmap, pressedTwoDirectionsStateBitmap,
-                    legacyId, upControl, downControl, leftControl, rightControl);
+                    legacyId, upControl, downControl, leftControl, rightControl, canvasStyle);
 
     OverlayPosition position = layout.positionFor(legacyId);
     if (position == null)
@@ -918,7 +919,7 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
   private static InputOverlayDrawableJoystick initializeOverlayJoystick(Context context,
           int resOuter, int defaultResInner, int pressedResInner, int legacyId, int xControl,
           int yControl, OverlayLayout layout, LayoutBounds layoutBounds, float globalScale,
-          int globalOpacity)
+          int globalOpacity, boolean canvasStyle)
   {
     // Resources handle for fetching the initial Drawable resource.
     final Resources res = context.getResources();
@@ -951,7 +952,7 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
     // Send the drawableId to the joystick so it can be referenced when saving control position.
     final InputOverlayDrawableJoystick overlayDrawable =
             new InputOverlayDrawableJoystick(res, bitmapOuter, bitmapInnerDefault,
-                    bitmapInnerPressed, outerRect, innerRect, legacyId, xControl, yControl);
+                    bitmapInnerPressed, outerRect, innerRect, legacyId, xControl, yControl, canvasStyle);
 
     // Need to set the image's position
     overlayDrawable.setPosition(drawableX, drawableY);

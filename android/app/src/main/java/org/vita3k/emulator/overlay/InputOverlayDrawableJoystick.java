@@ -8,6 +8,8 @@ package org.vita3k.emulator.overlay;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
 import android.view.MotionEvent;
@@ -37,6 +39,9 @@ public final class InputOverlayDrawableJoystick
   private final BitmapDrawable mPressedStateInnerBitmap;
   private final BitmapDrawable mBoundsBoxBitmap;
   private boolean mPressedState = false;
+  private final boolean mCanvasStyle;
+  private final Paint mCanvasFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint mCanvasStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
 
   /**
    * Constructor
@@ -55,6 +60,13 @@ public final class InputOverlayDrawableJoystick
           Bitmap bitmapInnerPressed, Rect rectOuter, Rect rectInner, int legacyId, int xControl,
           int yControl)
   {
+    this(res,bitmapOuter,bitmapInnerDefault,bitmapInnerPressed,rectOuter,rectInner,legacyId,xControl,yControl,false);
+  }
+  public InputOverlayDrawableJoystick(Resources res, Bitmap bitmapOuter, Bitmap bitmapInnerDefault,
+          Bitmap bitmapInnerPressed, Rect rectOuter, Rect rectInner, int legacyId, int xControl,
+          int yControl, boolean canvasStyle)
+  {
+    mCanvasStyle=canvasStyle;
     mJoystickLegacyId = legacyId;
     mJoystickXControl = xControl;
     mJoystickYControl = yControl;
@@ -88,9 +100,42 @@ public final class InputOverlayDrawableJoystick
 
   public void draw(Canvas canvas)
   {
+    if (mCanvasStyle) { drawCanvasJoystick(canvas); return; }
     mOuterBitmap.draw(canvas);
     getCurrentStateBitmapDrawable().draw(canvas);
     mBoundsBoxBitmap.draw(canvas);
+  }
+
+  private void drawCanvasJoystick(Canvas canvas)
+  {
+    Rect b=mOuterBitmap.getBounds(); if(b.isEmpty())return;
+    float cx=b.centerX(),cy=b.centerY(),r=Math.min(b.width(),b.height())*0.47f;
+    int a=mOpacity;
+    mCanvasFill.setStyle(Paint.Style.FILL);mCanvasFill.setColor(0xD90E1720);
+    mCanvasFill.setAlpha(Math.round(Color.alpha(0xD90E1720)*a/255.0f));
+    canvas.drawCircle(cx,cy+r*0.055f,r,mCanvasFill);
+    mCanvasStroke.setStyle(Paint.Style.STROKE);mCanvasStroke.setStrokeWidth(Math.max(2,r*0.075f));
+    mCanvasStroke.setColor(0xFFD0A25D);mCanvasStroke.setAlpha(a);
+    canvas.drawCircle(cx,cy,r*0.98f,mCanvasStroke);
+    mCanvasStroke.setStrokeWidth(Math.max(1,r*0.025f));mCanvasStroke.setColor(0x7794A7B7);
+    mCanvasStroke.setAlpha(Math.round(0x77*a/255.0f));
+    canvas.drawCircle(cx,cy,r*0.72f,mCanvasStroke);canvas.drawCircle(cx,cy,r*0.46f,mCanvasStroke);
+    canvas.drawLine(cx-r*0.66f,cy,cx+r*0.66f,cy,mCanvasStroke);
+    canvas.drawLine(cx,cy-r*0.66f,cx,cy+r*0.66f,mCanvasStroke);
+    mCanvasStroke.setStrokeWidth(Math.max(1,r*0.035f));mCanvasStroke.setColor(0xFFD7B77D);
+    mCanvasStroke.setAlpha(Math.round(a*0.8f));
+    for(int i=0;i<8;i++){canvas.save();canvas.rotate(i*45.0f,cx,cy);
+      canvas.drawLine(cx,cy-r*0.88f,cx,cy-r*0.76f,mCanvasStroke);canvas.restore();}
+    float kx=cx+mCurrentX*r*0.48f,ky=cy+mCurrentY*r*0.48f,kr=r*0.34f;
+    mCanvasFill.setColor(mPressedState?0xFF7F3B2A:0xFF253440);mCanvasFill.setAlpha(a);
+    canvas.drawCircle(kx,ky+r*0.035f,kr,mCanvasFill);
+    mCanvasStroke.setStrokeWidth(Math.max(2,r*0.055f));
+    mCanvasStroke.setColor(mPressedState?0xFFFFD08A:0xFFCBA15E);mCanvasStroke.setAlpha(a);
+    canvas.drawCircle(kx,ky,kr,mCanvasStroke);
+    mCanvasStroke.setStrokeWidth(Math.max(1,r*0.025f));mCanvasStroke.setColor(0xFFEDF0E8);
+    mCanvasStroke.setAlpha(Math.round(a*0.85f));
+    canvas.drawLine(kx-kr*0.48f,ky+kr*0.34f,kx+kr*0.48f,ky-kr*0.34f,mCanvasStroke);
+    canvas.drawLine(kx-kr*0.48f,ky-kr*0.34f,kx+kr*0.48f,ky+kr*0.34f,mCanvasStroke);
   }
 
   public boolean TrackEvent(MotionEvent event)

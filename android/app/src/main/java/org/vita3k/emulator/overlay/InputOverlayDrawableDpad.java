@@ -8,6 +8,9 @@ package org.vita3k.emulator.overlay;
 import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
 import android.view.MotionEvent;
@@ -30,6 +33,12 @@ public final class InputOverlayDrawableDpad
   private BitmapDrawable mPressedOneDirectionStateBitmap;
   private BitmapDrawable mPressedTwoDirectionsStateBitmap;
   private int mPressState = STATE_DEFAULT;
+  private boolean mCanvasStyle = false;
+  private final Rect mCanvasBounds = new Rect();
+  private int mCanvasOpacity = 255;
+  private final Paint mCanvasFill = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint mCanvasStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Paint mCanvasArrow = new Paint(Paint.ANTI_ALIAS_FLAG);
 
   public static final int STATE_DEFAULT = 0;
   public static final int STATE_PRESSED_UP = 1;
@@ -58,7 +67,18 @@ public final class InputOverlayDrawableDpad
           Bitmap pressedOneDirectionStateBitmap, Bitmap pressedTwoDirectionsStateBitmap,
           int legacyId, int upControl, int downControl, int leftControl, int rightControl)
   {
+    this(res, defaultStateBitmap, pressedOneDirectionStateBitmap,
+            pressedTwoDirectionsStateBitmap, legacyId, upControl, downControl,
+            leftControl, rightControl, false);
+  }
+
+  public InputOverlayDrawableDpad(Resources res, Bitmap defaultStateBitmap,
+          Bitmap pressedOneDirectionStateBitmap, Bitmap pressedTwoDirectionsStateBitmap,
+          int legacyId, int upControl, int downControl, int leftControl, int rightControl,
+          boolean canvasStyle)
+  {
     mTrackId = -1;
+    mCanvasStyle = canvasStyle;
     mDefaultStateBitmap = new BitmapDrawable(res, defaultStateBitmap);
     mPressedOneDirectionStateBitmap = new BitmapDrawable(res, pressedOneDirectionStateBitmap);
     mPressedTwoDirectionsStateBitmap = new BitmapDrawable(res, pressedTwoDirectionsStateBitmap);
@@ -75,6 +95,7 @@ public final class InputOverlayDrawableDpad
 
   public void draw(Canvas canvas)
   {
+    if (mCanvasStyle) { drawCanvasDpad(canvas); return; }
     int px = mControlPositionX + (getWidth() / 2);
     int py = mControlPositionY + (getHeight() / 2);
     switch (mPressState)
@@ -127,6 +148,51 @@ public final class InputOverlayDrawableDpad
     }
   }
 
+  private void drawCanvasDpad(Canvas canvas)
+  {
+    if (mCanvasBounds.isEmpty()) return;
+    float cx=mCanvasBounds.centerX(), cy=mCanvasBounds.centerY();
+    float r=Math.min(mCanvasBounds.width(),mCanvasBounds.height())*0.46f;
+    int a=mCanvasOpacity;
+    mCanvasFill.setStyle(Paint.Style.FILL); mCanvasFill.setColor(0xE90D151D);
+    mCanvasFill.setAlpha(Math.round(Color.alpha(0xE90D151D)*a/255.0f));
+    canvas.drawCircle(cx,cy+r*0.06f,r,mCanvasFill);
+    mCanvasStroke.setStyle(Paint.Style.STROKE); mCanvasStroke.setStrokeWidth(Math.max(2,r*0.065f));
+    mCanvasStroke.setColor(0xFFD1A45C); mCanvasStroke.setAlpha(a);
+    canvas.drawCircle(cx,cy,r*0.98f,mCanvasStroke);
+    mCanvasStroke.setStrokeWidth(Math.max(1,r*0.022f)); mCanvasStroke.setColor(0x778EA4B5);
+    mCanvasStroke.setAlpha(Math.round(0x77*a/255.0f));
+    canvas.drawCircle(cx,cy,r*0.77f,mCanvasStroke);
+    canvas.drawLine(cx-r*0.68f,cy,cx+r*0.68f,cy,mCanvasStroke);
+    canvas.drawLine(cx,cy-r*0.68f,cx,cy+r*0.68f,mCanvasStroke);
+    drawCanvasDirection(canvas,cx,cy,r,0,directionActive(STATE_PRESSED_UP));
+    drawCanvasDirection(canvas,cx,cy,r,90,directionActive(STATE_PRESSED_RIGHT));
+    drawCanvasDirection(canvas,cx,cy,r,180,directionActive(STATE_PRESSED_DOWN));
+    drawCanvasDirection(canvas,cx,cy,r,270,directionActive(STATE_PRESSED_LEFT));
+    mCanvasFill.setColor(0xFFB84437); mCanvasFill.setAlpha(a);
+    canvas.drawCircle(cx,cy,r*0.105f,mCanvasFill);
+  }
+  private boolean directionActive(int d)
+  {
+    switch(d) {
+      case STATE_PRESSED_UP: return mPressState==STATE_PRESSED_UP || mPressState==STATE_PRESSED_UP_LEFT || mPressState==STATE_PRESSED_UP_RIGHT;
+      case STATE_PRESSED_RIGHT: return mPressState==STATE_PRESSED_RIGHT || mPressState==STATE_PRESSED_UP_RIGHT || mPressState==STATE_PRESSED_DOWN_RIGHT;
+      case STATE_PRESSED_DOWN: return mPressState==STATE_PRESSED_DOWN || mPressState==STATE_PRESSED_DOWN_LEFT || mPressState==STATE_PRESSED_DOWN_RIGHT;
+      case STATE_PRESSED_LEFT: return mPressState==STATE_PRESSED_LEFT || mPressState==STATE_PRESSED_UP_LEFT || mPressState==STATE_PRESSED_DOWN_LEFT;
+      default: return false;
+    }
+  }
+  private void drawCanvasDirection(Canvas canvas,float cx,float cy,float r,float angle,boolean pressed)
+  {
+    canvas.save(); canvas.rotate(angle,cx,cy);
+    Path p=new Path(); p.moveTo(cx,cy-r*0.91f); p.lineTo(cx-r*0.22f,cy-r*0.48f);
+    p.lineTo(cx-r*0.085f,cy-r*0.48f); p.lineTo(cx-r*0.085f,cy-r*0.15f);
+    p.lineTo(cx+r*0.085f,cy-r*0.15f); p.lineTo(cx+r*0.085f,cy-r*0.48f);
+    p.lineTo(cx+r*0.22f,cy-r*0.48f); p.close();
+    mCanvasArrow.setStyle(Paint.Style.FILL); mCanvasArrow.setColor(pressed?0xFFFFC36E:0xFF8796A1);
+    mCanvasArrow.setAlpha(mCanvasOpacity); canvas.drawPath(p,mCanvasArrow); canvas.restore();
+  }
+
   public int getLegacyId()
   {
     return mLegacyId;
@@ -177,6 +243,7 @@ public final class InputOverlayDrawableDpad
 
   public void setBounds(int left, int top, int right, int bottom)
   {
+    if (mCanvasStyle) mCanvasBounds.set(left, top, right, bottom);
     mDefaultStateBitmap.setBounds(left, top, right, bottom);
     mPressedOneDirectionStateBitmap.setBounds(left, top, right, bottom);
     mPressedTwoDirectionsStateBitmap.setBounds(left, top, right, bottom);
@@ -184,6 +251,7 @@ public final class InputOverlayDrawableDpad
 
   public void setOpacity(int value)
   {
+    mCanvasOpacity=Math.max(0,Math.min(255,value));
     mDefaultStateBitmap.setAlpha(value);
     mPressedOneDirectionStateBitmap.setAlpha(value);
     mPressedTwoDirectionsStateBitmap.setAlpha(value);
@@ -191,7 +259,7 @@ public final class InputOverlayDrawableDpad
 
   public Rect getBounds()
   {
-    return mDefaultStateBitmap.getBounds();
+    return mCanvasStyle ? mCanvasBounds : mDefaultStateBitmap.getBounds();
   }
 
   public int getWidth()
