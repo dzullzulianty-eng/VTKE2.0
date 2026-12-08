@@ -27,7 +27,7 @@
     <string name="startup_firmware_title">Menyiapkan sistem PS Vita</string>
     <string name="startup_firmware_body">Firmware resmi sedang diunduh dan dipasang untuk persiapan pertama. Aplikasi akan membuka dashboard impor setelah pemeriksaan selesai.</string>
     <string name="startup_firmware_failed_title">Firmware belum berhasil disiapkan</string>
-    <string name="startup_firmware_failed_body">Koneksi atau pemasangan firmware mengalami kendala. Kamu dapat mencoba kembali atau melanjutkan ke dashboard untuk memasang PUP secara manual.</string>
+    <string name="startup_firmware_failed_body">Koneksi terputus atau pemasangan firmware mengalami kendala. Data yang sudah terunduh tetap disimpan. Periksa koneksi internet lalu tekan Coba lagi; unduhan akan dilanjutkan dari bagian terakhir yang tersimpan. Jika perlu, kamu juga dapat melanjutkan ke dashboard untuk memasang PUP secara manual.</string>
     <string name="startup_firmware_retry">Coba lagi</string>
     <string name="startup_firmware_continue">Lanjut ke impor game</string>
     <string name="startup_game_title">Memuat Attack on Titan</string>
