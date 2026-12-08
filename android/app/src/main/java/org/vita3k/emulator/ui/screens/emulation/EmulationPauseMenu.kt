@@ -9,6 +9,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.horizontalScroll
@@ -63,9 +65,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -119,10 +121,10 @@ object EmulationPauseMenuHost {
     }
 }
 
-private enum class PauseMenuTab(val labelRes: Int, val icon: ImageVector) {
-    Session(R.string.emulation_tab_session, Icons.Default.Pause),
-    Controls(R.string.emulation_tab_controls, Icons.Default.TouchApp),
-    Settings(R.string.emulation_tab_settings, Icons.Default.Settings)
+private enum class PauseMenuTab(val labelRes: Int, val iconRes: Int) {
+    Session(R.string.emulation_tab_session, R.drawable.aot_tab_session),
+    Controls(R.string.emulation_tab_controls, R.drawable.aot_tab_controls),
+    Settings(R.string.emulation_tab_settings, R.drawable.aot_tab_settings)
 }
 
 private fun formatRestartRequiredSettings(
@@ -478,6 +480,11 @@ private fun PauseHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Image(
+                painter = painterResource(R.drawable.aot_logo_wings),
+                contentDescription = null,
+                modifier = Modifier.size(52.dp)
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = title,
@@ -522,9 +529,10 @@ private fun PauseTabRow(
                 onClick = { onSelected(tab) },
                 colors = settingsFilterChipColors(),
                 leadingIcon = {
-                    Icon(
-                        imageVector = tab.icon,
-                        contentDescription = null
+                    Image(
+                        painter = painterResource(tab.iconRes),
+                        contentDescription = null,
+                        modifier = Modifier.size(20.dp)
                     )
                 },
                 label = {
