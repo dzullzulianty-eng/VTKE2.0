@@ -438,33 +438,104 @@ class InstallForegroundService : Service() {
             return cachedPup
         }
 
-        // Never overwrite or delete an existing PUP, even when it fails validation.
-        // Keep the original file and download a separately named verified copy.
+        // This .partial file belongs to the downloader. Preserve it after network
+        // failures so the next attempt can resume from its saved byte offset.
+        // Existing final PUP files are never overwritten or deleted.
         val destination = when {
             !primaryPup.exists() -> primaryPup
             !alternatePup.exists() -> alternatePup
             else -> throw IOException("Existing firmware PUP files are preserved, but neither copy passed verification.")
         }
         val temporary = File(directory, destination.name + ".partial")
-        if (temporary.exists() && !temporary.delete()) {
-            throw IOException("Could not clear an incomplete firmware download.")
+
+        // Recover a complete file if the app stopped before the final rename.
+        if (temporary.isFile && temporary.length() == asset.expectedSize) {
+            val completePartialIsValid = runCatching {
+                val hashMatches = calculateSha256(temporary)
+                    .equals(asset.expectedSha256, ignoreCase = true)
+                if (hashMatches) validatePupStructure(temporary, asset.fileName)
+                hashMatches
+            }.getOrDefault(false)
+            if (completePartialIsValid) {
+                if (!temporary.renameTo(destination)) {
+                    throw IOException("Could not finalize the completed firmware download.")
+                }
+                return destination
+            }
+            if (!temporary.delete()) {
+                throw IOException("The completed partial download failed verification and could not be reset.")
+            }
         }
 
-        val connection = openOfficialFirmwareConnection(sourceUrl, asset)
+        // A partial file longer than the pinned package cannot be a valid prefix.
+        if (temporary.exists() &&
+            (!temporary.isFile || temporary.length() > asset.expectedSize)
+        ) {
+            if (!temporary.delete()) {
+                throw IOException("Could not reset an invalid partial firmware download.")
+            }
+        }
+
+        var resumeOffset = if (temporary.isFile) temporary.length() else 0L
+        val connection = openOfficialFirmwareConnection(sourceUrl, asset, resumeOffset)
         try {
+            val responseCode = connection.responseCode
+            val appendToPartial = when (responseCode) {
+                HttpURLConnection.HTTP_PARTIAL -> {
+                    val contentRange = connection.getHeaderField("Content-Range").orEmpty()
+                    val match = CONTENT_RANGE_REGEX.matchEntire(contentRange)
+                        ?: throw IOException("Firmware server returned an invalid Content-Range header.")
+                    val rangeStart = match.groupValues[1].toLongOrNull()
+                        ?: throw IOException("Firmware server returned an invalid range start.")
+                    val rangeEnd = match.groupValues[2].toLongOrNull()
+                        ?: throw IOException("Firmware server returned an invalid range end.")
+                    val rangeTotal = match.groupValues[3].toLongOrNull()
+                        ?: throw IOException("Firmware server did not report the total firmware size.")
+                    if (rangeStart != resumeOffset ||
+                        rangeEnd < rangeStart ||
+                        rangeEnd >= rangeTotal ||
+                        rangeTotal != asset.expectedSize
+                    ) {
+                        throw IOException("Firmware server returned a range that does not match the saved download.")
+                    }
+                    val reportedLength = connection.getHeaderFieldLong("Content-Length", -1L)
+                    val expectedRangeLength = rangeEnd - rangeStart + 1L
+                    if (reportedLength >= 0L && reportedLength != expectedRangeLength) {
+                        throw IOException("Firmware server returned an unexpected resumed-download length.")
+                    }
+                    true
+                }
+
+                HttpURLConnection.HTTP_OK -> {
+                    // If the server ignores Range, it sent byte zero onward. Truncate
+                    // the partial file rather than appending a duplicate full package.
+                    resumeOffset = 0L
+                    false
+                }
+
+                else -> throw IOException("PlayStation firmware server returned HTTP $responseCode.")
+            }
 
             val reportedLength = connection.getHeaderFieldLong("Content-Length", -1L)
-            if (reportedLength > 0L && reportedLength != asset.expectedSize) {
+            if (!appendToPartial && reportedLength > 0L &&
+                reportedLength != asset.expectedSize
+            ) {
                 throw IOException("The firmware server returned an unexpected file size.")
             }
 
-            val digest = MessageDigest.getInstance("SHA-256")
-            connection.inputStream.use { input ->
-                FileOutputStream(temporary).use { output ->
-                    val buffer = ByteArray(COPY_BUFFER_SIZE)
-                    var copied = 0L
-                    var previousPercent = -1
+            var copied = resumeOffset
+            var previousPercent = -1
+            var bytesSinceSync = 0L
+            onProgress(
+                operationId,
+                (stageBase + copied.toFloat() / asset.expectedSize * 0.12f * stageSpan).toInt(),
+                getString(R.string.private_firmware_downloading, asset.label) +
+                    if (copied > 0L) " (resuming " + (copied / (1024L * 1024L)) + " MB)" else ""
+            )
 
+            connection.inputStream.use { input ->
+                FileOutputStream(temporary, appendToPartial).use { output ->
+                    val buffer = ByteArray(COPY_BUFFER_SIZE)
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
@@ -473,8 +544,15 @@ class InstallForegroundService : Service() {
                             throw IOException("The firmware download exceeded its expected size.")
                         }
 
-                        digest.update(buffer, 0, count)
                         output.write(buffer, 0, count)
+                        bytesSinceSync += count
+
+                        // Commit a durable checkpoint every 1 MiB so only a small
+                        // tail can be lost if the connection or process stops.
+                        if (bytesSinceSync >= DOWNLOAD_SYNC_INTERVAL_BYTES) {
+                            output.fd.sync()
+                            bytesSinceSync = 0L
+                        }
 
                         val downloadPercent =
                             (copied * 100L / asset.expectedSize).toInt().coerceIn(0, 100)
@@ -492,42 +570,47 @@ class InstallForegroundService : Service() {
                         }
                     }
                     output.fd.sync()
-
-                    if (copied != asset.expectedSize) {
-                        throw IOException("The firmware download was incomplete.")
-                    }
                 }
             }
 
-            val actualHash = digest.digest().joinToString("") {
-                "%02x".format(it.toInt() and 0xff)
-            }
-            if (!actualHash.equals(asset.expectedSha256, ignoreCase = true)) {
-                throw IOException("The downloaded firmware failed its SHA-256 integrity check.")
+            if (copied != asset.expectedSize || temporary.length() != asset.expectedSize) {
+                throw IOException(
+                    "The firmware download stopped at $copied of \${asset.expectedSize} bytes. " +
+                        "The saved data was kept and will resume on retry."
+                )
             }
 
-            validatePupStructure(temporary, asset.fileName)
+            val actualHash = calculateSha256(temporary)
+            if (!actualHash.equals(asset.expectedSha256, ignoreCase = true)) {
+                temporary.delete()
+                throw IOException("The downloaded firmware failed its SHA-256 integrity check; the partial file was reset.")
+            }
+
+            try {
+                validatePupStructure(temporary, asset.fileName)
+            } catch (error: Exception) {
+                temporary.delete()
+                throw error
+            }
 
             if (!temporary.renameTo(destination)) {
                 throw IOException("Could not finalize the firmware download.")
             }
             return destination
-        } catch (error: Exception) {
-            temporary.delete()
-            throw error
         } finally {
             connection.disconnect()
         }
     }
 
     /**
-     * Opens the pinned PlayStation endpoint and follows only bounded redirects
-     * that remain on the package's allowlisted host. HTTPS may never downgrade
-     * back to HTTP. Sony's legacy HTTP update endpoints can redirect to HTTPS.
+     * Opens the pinned PlayStation endpoint, optionally requesting the saved
+     * byte range, and follows only bounded redirects on the allowlisted host.
+     * HTTPS may never downgrade back to HTTP.
      */
     private fun openOfficialFirmwareConnection(
         initialUrl: URL,
-        asset: BundledFirmwareAsset
+        asset: BundledFirmwareAsset,
+        resumeOffset: Long
     ): HttpURLConnection {
         var currentUrl = initialUrl
         var followedHttps = false
@@ -552,6 +635,9 @@ class InstallForegroundService : Service() {
             connection.setRequestProperty("Accept", "application/octet-stream")
             connection.setRequestProperty("Accept-Encoding", "identity")
             connection.setRequestProperty("User-Agent", "Vita3K-Android-Firmware-Setup")
+            if (resumeOffset > 0L) {
+                connection.setRequestProperty("Range", "bytes=$resumeOffset-")
+            }
 
             val responseCode = connection.responseCode
             if (responseCode in 300..399) {
@@ -569,7 +655,9 @@ class InstallForegroundService : Service() {
                 continue
             }
 
-            if (responseCode != HttpURLConnection.HTTP_OK) {
+            if (responseCode != HttpURLConnection.HTTP_OK &&
+                responseCode != HttpURLConnection.HTTP_PARTIAL
+            ) {
                 connection.disconnect()
                 throw IOException("PlayStation firmware server returned HTTP $responseCode.")
             }
@@ -922,6 +1010,8 @@ class InstallForegroundService : Service() {
         private const val COPY_BUFFER_SIZE = 64 * 1024
         private const val DOWNLOAD_CONNECT_TIMEOUT_MS = 30_000
         private const val DOWNLOAD_READ_TIMEOUT_MS = 60_000
+        private const val DOWNLOAD_SYNC_INTERVAL_BYTES = 1024L * 1024L
+        private val CONTENT_RANGE_REGEX = Regex("""bytes (\d+)-(\d+)/(\d+)""")
         private const val MAX_FIRMWARE_REDIRECTS = 5
         private const val PUP_HEADER_SIZE = 0x80
         private const val PUP_RECORD_SIZE = 0x20
