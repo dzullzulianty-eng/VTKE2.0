@@ -6,6 +6,9 @@ import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.appcompat.app.AppCompatActivity
 import org.vita3k.emulator.data.AppInfo
 import org.vita3k.emulator.data.AppStorage
@@ -21,6 +24,11 @@ class MainActivity : AppCompatActivity() {
     private val installViewModel: InstallViewModel by viewModels()
     private val settingsViewModel: SettingsViewModel by viewModels()
     private val userManagementViewModel: UserManagementViewModel by viewModels()
+
+    // Increased only when MainActivity is genuinely reopened by the user.
+    // Compose observes this value to start one automatic game launch per opening.
+    var startupLaunchSession by mutableIntStateOf(0)
+        private set
 
     private val emulatorLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -176,6 +184,13 @@ class MainActivity : AppCompatActivity() {
         pendingArchiveFolderExtensions = allowedExtensions
         pendingStorageAction = { launchInstallFolderPicker() }
         ensureStorageAccess()
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        if (shouldResetStartupAutoLaunchOnForeground()) {
+            startupLaunchSession++
+        }
     }
 
     override fun onResume() {
