@@ -719,15 +719,21 @@ private fun SettingsContentPane(
             )
             if (selectedCategory == SettingsCategory.Debug) {
                 SettingsSectionCard(
-                    title = stringResource(R.string.settings_emulator_share_log),
-                    summary = stringResource(R.string.settings_emulator_share_log_desc),
+                    title = stringResource(R.string.settings_emulator_game_session_logs_title),
+                    summary = stringResource(R.string.settings_emulator_game_session_logs_desc),
                     onShowHelp = onShowHelp
                 ) {
+                    Text(
+                        text = AndroidDiagnostics.getGameSessionSummary(LocalContext.current),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Button(
                         onClick = onShareDiagnosticReport,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(stringResource(R.string.settings_emulator_share_log))
+                        Text(stringResource(R.string.settings_emulator_game_session_logs_share))
                     }
                 }
             }
