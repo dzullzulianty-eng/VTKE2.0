@@ -21,8 +21,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.delay
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
@@ -92,6 +90,7 @@ fun AppNavigation(
     val currentBackStackEntry by navController.currentBackStackEntryAsState()
     val context = LocalContext.current
     val activity = context as? MainActivity
+    val startupLaunchSession = activity?.startupLaunchSession ?: 0
     val trophyRouteActive = isTrophyRoute(currentBackStackEntry?.destination?.route)
     var showArchiveSourceDialog by remember { mutableStateOf(false) }
     var showStandaloneLicenseDialog by remember { mutableStateOf(false) }
@@ -116,20 +115,12 @@ fun AppNavigation(
 
     ImmersiveLandscapeEffect(activity = activity, enabled = trophyRouteActive)
 
-    // Reset only when the launcher itself returns to the foreground. Do not
-    // mistake Android's file picker or the child Emulator activity for a new
-    // launcher session.
-    DisposableEffect(activity) {
-        val processLifecycle = ProcessLifecycleOwner.get().lifecycle
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START &&
-                activity?.shouldResetStartupAutoLaunchOnForeground() == true
-            ) {
-                startupAutoLaunchChecked = false
-            }
+    // MainActivity increments this only for a real launcher reopen. It leaves
+    // the one-shot gate untouched when returning from a picker or Emulator.
+    LaunchedEffect(startupLaunchSession) {
+        if (startupLaunchSession > 0) {
+            startupAutoLaunchChecked = false
         }
-        processLifecycle.addObserver(observer)
-        onDispose { processLifecycle.removeObserver(observer) }
     }
 
     fun retryAutomaticFirmwareSetup() {
