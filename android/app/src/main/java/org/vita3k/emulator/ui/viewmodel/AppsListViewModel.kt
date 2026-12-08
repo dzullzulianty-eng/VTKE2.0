@@ -1,6 +1,7 @@
 package org.vita3k.emulator.ui.viewmodel
 
 import android.app.Application
+import android.util.Log
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.derivedStateOf
@@ -79,16 +80,26 @@ class AppsListViewModel(application: Application) : AndroidViewModel(application
 
         loading = true
         viewModelScope.launch {
-            appVersion = AppRepository.getAppVersion()
-            val success = AppRepository.initialize(storagePath)
-            initialized = success
-            if (success) {
-                firmwareInstallState = AppRepository.getFirmwareInstallState()
-                loadApps()
-                startCompatibilitySync()
-                startUpdateCheckIfEnabled()
+            try {
+                appVersion = AppRepository.getAppVersion()
+                val success = AppRepository.initialize(storagePath)
+                initialized = success
+                if (success) {
+                    firmwareInstallState = AppRepository.getFirmwareInstallState()
+                    loadApps()
+                    startCompatibilitySync()
+                    startUpdateCheckIfEnabled()
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e(TAG, "Failed to initialize the Vita3K app library.", error)
+                initialized = false
+            } finally {
+                // Never leave the launch screen spinning after a native, storage,
+                // or app-library initialization error.
+                loading = false
             }
-            loading = false
         }
     }
 
@@ -96,13 +107,20 @@ class AppsListViewModel(application: Application) : AndroidViewModel(application
         if (!initialized) return
         viewModelScope.launch {
             loading = true
-            AppRepository.refreshAppsList()
-            if (syncCompatibility) {
-                syncCompatibilityDatabase()
+            try {
+                AppRepository.refreshAppsList()
+                if (syncCompatibility) {
+                    syncCompatibilityDatabase()
+                }
+                firmwareInstallState = AppRepository.getFirmwareInstallState()
+                loadApps()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e(TAG, "Failed to refresh the Vita3K app library.", error)
+            } finally {
+                loading = false
             }
-            firmwareInstallState = AppRepository.getFirmwareInstallState()
-            loadApps()
-            loading = false
         }
     }
 
@@ -110,9 +128,16 @@ class AppsListViewModel(application: Application) : AndroidViewModel(application
         if (!initialized) return
         viewModelScope.launch {
             loading = true
-            firmwareInstallState = AppRepository.getFirmwareInstallState()
-            loadApps()
-            loading = false
+            try {
+                firmwareInstallState = AppRepository.getFirmwareInstallState()
+                loadApps()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.e(TAG, "Failed to reload the Vita3K app library.", error)
+            } finally {
+                loading = false
+            }
         }
     }
 
@@ -346,4 +371,7 @@ class AppsListViewModel(application: Application) : AndroidViewModel(application
         apps.addAll(sorted)
     }
 
+    private companion object {
+        const val TAG = "AppsListViewModel"
+    }
 }
