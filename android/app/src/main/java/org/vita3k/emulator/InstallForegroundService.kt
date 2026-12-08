@@ -9,9 +9,12 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.os.StatFs
 import androidx.core.app.NotificationCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -49,24 +52,39 @@ class InstallForegroundService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var wakeLock: PowerManager.WakeLock? = null
     private var activeOperationId: Long = 0L
+    private var activeOperationJob: Job? = null
+    @Volatile private var activeConnection: HttpURLConnection? = null
+    @Volatile private var stoppingForTimeout = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val operationId = intent?.getLongExtra(InstallServiceController.EXTRA_OPERATION_ID, 0L) ?: 0L
         val operationTypeName = intent?.getStringExtra(InstallServiceController.EXTRA_OPERATION_TYPE)
-        val operationType = operationTypeName?.let(InstallOperationType::valueOf)
+        val operationType = operationTypeName?.let { name ->
+            runCatching { InstallOperationType.valueOf(name) }.getOrNull()
+        }
         if (operationId == 0L || operationType == null) {
             stopSelfResult(startId)
             return START_NOT_STICKY
         }
 
-        if (activeOperationId != 0L && activeOperationId != operationId) {
-            stopSelfResult(startId)
+        if (activeOperationId != 0L) {
+            // A repeated start must never launch a second writer against the same
+            // partial PUP/checkpoint, and must not stop the already active service.
+            android.util.Log.w(
+                TAG,
+                if (activeOperationId == operationId) {
+                    "Ignoring duplicate start for active operation $operationId."
+                } else {
+                    "Ignoring operation $operationId while $activeOperationId is active."
+                }
+            )
             return START_NOT_STICKY
         }
 
         activeOperationId = operationId
+        stoppingForTimeout = false
         ensureNotificationChannel()
         startForeground(
             NOTIFICATION_ID,
@@ -79,20 +97,56 @@ class InstallForegroundService : Service() {
         acquireWakeLock()
         NativeLib.prepareFrontend()
 
-        serviceScope.launch {
+        activeOperationJob = serviceScope.launch {
             val result = runOperation(operationId, operationType, intent)
-            InstallServiceController.finish(operationId, result)
-            updateNotification(result.message)
+            if (!stoppingForTimeout) {
+                InstallServiceController.finish(operationId, result)
+                updateNotification(result.message)
+            }
             releaseWakeLock()
-            stopForeground(STOP_FOREGROUND_REMOVE)
-            stopSelfResult(startId)
+            if (!stoppingForTimeout) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelfResult(startId)
+            }
             activeOperationId = 0L
+            activeOperationJob = null
         }
 
         return START_NOT_STICKY
     }
 
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        // Android 15+ gives a dataSync foreground service only a few seconds
+        // to stop after its shared six-hour allowance is exhausted. Disconnect
+        // first so the downloader can persist its last complete verified blocks.
+        stoppingForTimeout = true
+        activeConnection?.disconnect()
+
+        val operationId = activeOperationId
+        if (operationId != 0L) {
+            InstallServiceController.finish(
+                operationId,
+                InstallResult(
+                    status = InstallResultStatus.ERROR,
+                    message = getString(R.string.install_service_timeout)
+                )
+            )
+        }
+
+        activeOperationJob?.cancel()
+        releaseWakeLock()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf(startId)
+    }
+
     override fun onDestroy() {
+        // A process/service shutdown can interrupt a socket read. Close the
+        // connection before cancelling the scope so the downloader reaches its
+        // IOException recovery path and saves any complete 1 MiB blocks.
+        activeConnection?.disconnect()
+        activeConnection = null
+        activeOperationJob?.cancel()
         releaseWakeLock()
         serviceScope.cancel()
         super.onDestroy()
@@ -130,6 +184,8 @@ class InstallForegroundService : Service() {
                 zrif = intent.getStringExtra(InstallServiceController.EXTRA_ZRIF).orEmpty()
             )
         }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
     } catch (e: Exception) {
         InstallResult(
             status = InstallResultStatus.ERROR,
@@ -527,7 +583,12 @@ class InstallForegroundService : Service() {
             }
         }
 
+        ensureFirmwareStorageAvailable(
+            directory,
+            asset.expectedSize - resumeOffset
+        )
         val connection = openOfficialFirmwareConnection(sourceUrl, asset, resumeOffset)
+        activeConnection = connection
         try {
             val responseCode = connection.responseCode
             val appendToPartial = when (responseCode) {
@@ -691,6 +752,28 @@ class InstallForegroundService : Service() {
             return destination
         } finally {
             connection.disconnect()
+            if (activeConnection === connection) {
+                activeConnection = null
+            }
+        }
+    }
+
+    private fun ensureFirmwareStorageAvailable(
+        directory: File,
+        remainingBytes: Long
+    ) {
+        if (remainingBytes < 0L) {
+            throw IOException("Firmware resume offset is outside the expected file size.")
+        }
+        val availableBytes = StatFs(directory.absolutePath).availableBytes
+        if (availableBytes < remainingBytes + MINIMUM_DOWNLOAD_STORAGE_RESERVE_BYTES) {
+            throw IOException(
+                getString(
+                    R.string.private_firmware_storage_low,
+                    remainingBytes / (1024L * 1024L),
+                    availableBytes / (1024L * 1024L)
+                )
+            )
         }
     }
 
@@ -887,8 +970,11 @@ class InstallForegroundService : Service() {
         var redirects = 0
 
         while (true) {
-            if (currentUrl.host != asset.allowedHost ||
-                currentUrl.protocol !in setOf("http", "https")
+            val defaultPort = if (currentUrl.protocol == "https") 443 else 80
+            if (!currentUrl.host.equals(asset.allowedHost, ignoreCase = true) ||
+                currentUrl.userInfo != null ||
+                currentUrl.protocol !in setOf("http", "https") ||
+                (currentUrl.port != -1 && currentUrl.port != defaultPort)
             ) {
                 throw IOException("Firmware redirect left the approved PlayStation host.")
             }
@@ -1290,6 +1376,7 @@ class InstallForegroundService : Service() {
         private const val DOWNLOAD_CONNECT_TIMEOUT_MS = 30_000
         private const val DOWNLOAD_READ_TIMEOUT_MS = 60_000
         private const val FIRMWARE_BLOCK_SIZE = 1024L * 1024L
+        private const val MINIMUM_DOWNLOAD_STORAGE_RESERVE_BYTES = 2L * 1024L * 1024L
         private const val FIRMWARE_CHECKPOINT_VERSION = "VITA3K_FW_BLOCKS_V2"
         private val CONTENT_RANGE_REGEX = Regex("""bytes (\d+)-(\d+)/(\d+)""")
         private val SHA256_HEX_REGEX = Regex("""[0-9a-fA-F]{64}""")
