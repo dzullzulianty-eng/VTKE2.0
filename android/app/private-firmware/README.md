@@ -16,7 +16,9 @@ Place the verified files in this directory using these exact filenames:
 
 Gradle verifies each file's exact size and pinned SHA-256 before copying it into
 the APK assets. A missing or mismatched file stops the build. The source PUP is
-never renamed, rewritten, or deleted by the build task.
+never renamed, rewritten, or deleted by the build task. The font and pre-install
+packages may both have the upstream download filename `PSP2UPDAT.PUP`; keep the
+originals untouched and stage distinct local copies under the two names shown above.
 
 ## Build a personal APK with embedded PUP assets
 
