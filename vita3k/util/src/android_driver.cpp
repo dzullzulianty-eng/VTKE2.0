@@ -388,6 +388,13 @@ std::optional<std::string> resolve_custom_driver_library_name(const fs::path &dr
     return normalized_library_path.generic_string();
 }
 
+bool is_default_device_adreno() {
+    // Probe the system Vulkan loader first. Custom Adreno drivers must never be
+    // opened on Mali, PowerVR, software, or unidentified Android GPUs.
+    constexpr uint32_t qualcomm_vendor_id = 0x5143;
+    const auto fingerprint = get_default_driver_fingerprint();
+    return fingerprint && fingerprint->vendor_id == qualcomm_vendor_id;
+}
 bool is_custom_driver_loaded(const std::string &driver_name, uint32_t vendor_id, uint32_t driver_version, std::string_view device_name) {
     if (driver_name.empty())
         return false;
