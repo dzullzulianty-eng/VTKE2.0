@@ -41,6 +41,11 @@ class InstallForegroundService : Service() {
         val allowedHost: String
     )
 
+    private data class FirmwareDownloadCheckpoint(
+        val offset: Long,
+        val chunkHashes: List<String>
+    )
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var wakeLock: PowerManager.WakeLock? = null
     private var activeOperationId: Long = 0L
@@ -446,9 +451,8 @@ class InstallForegroundService : Service() {
             return cachedPup
         }
 
-        // Only this downloader creates the .partial and .checkpoint files. A
-        // checkpoint is trusted only after its checksum, asset identity and byte
-        // offset have all been verified. Existing final PUPs are never overwritten.
+        // Only a fully verified PUP may receive its final filename. The partial
+        // file and its atomic checkpoint are private, non-installable download state.
         val destination = when {
             !primaryPup.exists() -> primaryPup
             !alternatePup.exists() -> alternatePup
@@ -456,10 +460,9 @@ class InstallForegroundService : Service() {
         }
         val temporary = File(directory, destination.name + ".partial")
         val checkpoint = File(directory, destination.name + ".checkpoint")
-        val checkpointTemp = File(directory, destination.name + ".checkpoint.tmp")
 
-        // Recover a complete temporary file left after a process stop. It is not
-        // made installable until its full pinned hash and PUP structure both pass.
+        // Recover a complete download after a process stop, but never trust its name
+        // or size alone: verify the pinned whole-file SHA-256 and PUP structure first.
         if (temporary.isFile && temporary.length() == asset.expectedSize) {
             val completePartialIsValid = runCatching {
                 val hashMatches = calculateSha256(temporary)
@@ -471,52 +474,56 @@ class InstallForegroundService : Service() {
                 if (!temporary.renameTo(destination)) {
                     throw IOException("Could not finalize the completed firmware download.")
                 }
-                checkpoint.delete()
-                checkpointTemp.delete()
+                android.util.AtomicFile(checkpoint).delete()
                 return destination
             }
             if (!temporary.delete()) {
                 throw IOException("The completed partial download failed verification and could not be reset.")
             }
-            checkpoint.delete()
+            android.util.AtomicFile(checkpoint).delete()
         }
 
-        // Remove abandoned metadata writes. If a crash happened before the
-        // checkpoint rename, the older checkpoint remains authoritative.
-        checkpointTemp.delete()
-
-        // Reuse a checkpointed partial when its metadata is valid. A legacy or
-        // damaged checkpoint can still be migrated as an untrusted byte prefix:
-        // fsync it, record its current length, resume, and require the full pinned
-        // SHA-256 before the resulting file can ever become installable.
-        var resumeOffset = if (temporary.isFile && temporary.length() > 0L) {
-            readFirmwareDownloadCheckpoint(checkpoint, temporary, asset) ?: run {
-                val legacyLength = temporary.length()
-                RandomAccessFile(temporary, "rw").use { partial ->
-                    partial.fd.sync()
-                }
-                writeFirmwareDownloadCheckpoint(
-                    checkpoint,
-                    checkpointTemp,
-                    temporary,
-                    asset,
-                    legacyLength
-                )
-                legacyLength
+        if (temporary.exists() &&
+            (!temporary.isFile || temporary.length() > asset.expectedSize)
+        ) {
+            if (!temporary.delete()) {
+                throw IOException("Could not reset an invalid partial firmware download.")
             }
-        } else {
-            0L
+            android.util.AtomicFile(checkpoint).delete()
         }
 
-        if (temporary.exists() && temporary.length() != resumeOffset) {
-            // The file can contain bytes written after its last durable checkpoint.
-            // Truncate that uncommitted tail before issuing the next HTTP Range.
-            RandomAccessFile(temporary, "rw").use { output ->
-                if (temporary.length() < resumeOffset) {
+        // Validate each committed 1 MiB block before resuming. A damaged block is
+        // discarded together with any following bytes; earlier valid blocks remain.
+        val savedCheckpoint = if (temporary.isFile && temporary.length() > 0L) {
+            readFirmwareDownloadCheckpoint(checkpoint, temporary, asset)
+        } else {
+            null
+        }
+        val chunkHashes = savedCheckpoint?.chunkHashes?.toMutableList() ?: mutableListOf()
+        var resumeOffset = savedCheckpoint?.offset ?: 0L
+
+        if (temporary.exists() && savedCheckpoint == null) {
+            // Old partial files without block hashes cannot be trusted for resume.
+            // Restart once rather than risk mixing unknown/corrupt bytes into a PUP.
+            if (!temporary.delete()) {
+                throw IOException("An unverifiable partial firmware download could not be reset safely.")
+            }
+            android.util.AtomicFile(checkpoint).delete()
+            resumeOffset = 0L
+            chunkHashes.clear()
+        } else if (temporary.isFile) {
+            // Drop an uncheckpointed tail or a corrupt trailing block before Range.
+            RandomAccessFile(temporary, "rw").use { partial ->
+                if (partial.length() < resumeOffset) {
                     throw IOException("Saved firmware checkpoint is ahead of the partial file.")
                 }
-                output.setLength(resumeOffset)
-                output.fd.sync()
+                partial.setLength(resumeOffset)
+                partial.fd.sync()
+            }
+            if (resumeOffset > 0L) {
+                writeFirmwareDownloadCheckpoint(checkpoint, temporary, asset, chunkHashes)
+            } else {
+                android.util.AtomicFile(checkpoint).delete()
             }
         }
 
@@ -571,7 +578,6 @@ class InstallForegroundService : Service() {
 
             var copied = resumeOffset
             var previousPercent = -1
-            var bytesSinceSync = 0L
             onProgress(
                 operationId,
                 (stageBase + copied.toFloat() / asset.expectedSize * 0.12f * stageSpan).toInt(),
@@ -592,21 +598,27 @@ class InstallForegroundService : Service() {
                             }
 
                             output.write(buffer, 0, count)
-                            bytesSinceSync += count
 
-                            // Data is made durable before its checkpoint advances.
-                            // If a write/checkpoint is interrupted, the next run truncates
-                            // the file to the last committed offset instead of skipping bytes.
-                            if (bytesSinceSync >= DOWNLOAD_SYNC_INTERVAL_BYTES) {
+                            // Commit complete blocks only. Their bytes are synced first,
+                            // then hashed, then the atomic checkpoint is advanced.
+                            while (
+                                copied - chunkHashes.size.toLong() * FIRMWARE_BLOCK_SIZE >=
+                                FIRMWARE_BLOCK_SIZE
+                            ) {
                                 output.fd.sync()
+                                val blockOffset = chunkHashes.size.toLong() * FIRMWARE_BLOCK_SIZE
+                                val blockHash = calculateSha256Range(
+                                    temporary,
+                                    blockOffset,
+                                    FIRMWARE_BLOCK_SIZE
+                                )
+                                chunkHashes.add(blockHash)
                                 writeFirmwareDownloadCheckpoint(
                                     checkpoint,
-                                    checkpointTemp,
                                     temporary,
                                     asset,
-                                    copied
+                                    chunkHashes
                                 )
-                                bytesSinceSync = 0L
                             }
 
                             val downloadPercent =
@@ -625,20 +637,16 @@ class InstallForegroundService : Service() {
                             }
                         }
                     } catch (error: IOException) {
-                        // Save the successfully written prefix even when a socket
-                        // read fails before the next normal 1 MiB checkpoint.
+                        // On a socket read/write failure, keep only whole blocks that
+                        // can be durably synced and hashed. Do not checkpoint an unknown tail.
                         runCatching {
                             output.fd.sync()
-                            val durableOffset = temporary.length()
-                            if (durableOffset in 0L..asset.expectedSize) {
-                                writeFirmwareDownloadCheckpoint(
-                                    checkpoint,
-                                    checkpointTemp,
-                                    temporary,
-                                    asset,
-                                    durableOffset
-                                )
-                            }
+                            persistVerifiedFirmwarePrefix(
+                                temporary,
+                                checkpoint,
+                                asset,
+                                chunkHashes
+                            )
                         }
                         throw error
                     }
@@ -646,58 +654,99 @@ class InstallForegroundService : Service() {
                 }
             }
 
-            // Persist even a final short range. If the server closes a valid range
-            // before the whole PUP is complete, the next attempt resumes after it.
-            writeFirmwareDownloadCheckpoint(
-                checkpoint,
-                checkpointTemp,
-                temporary,
-                asset,
-                copied
-            )
-
             if (copied != asset.expectedSize || temporary.length() != asset.expectedSize) {
+                val savedBytes = persistVerifiedFirmwarePrefix(
+                    temporary,
+                    checkpoint,
+                    asset,
+                    chunkHashes
+                )
                 throw IOException(
-                    "The firmware download stopped at $copied of " + asset.expectedSize + " bytes. " +
-                        "The saved data was kept and will resume on retry."
+                    "The firmware download stopped at $copied of " + asset.expectedSize +
+                        " bytes. Verified partial data saved: $savedBytes bytes; retry can resume from there."
                 )
             }
 
+            // Block hashes protect resumable prefixes. The pinned whole-file hash is
+            // still authoritative and is mandatory before this file can be installed.
             val actualHash = calculateSha256(temporary)
             if (!actualHash.equals(asset.expectedSha256, ignoreCase = true)) {
                 temporary.delete()
-                checkpoint.delete()
-                throw IOException("The downloaded firmware failed its SHA-256 integrity check; the partial file was reset.")
+                android.util.AtomicFile(checkpoint).delete()
+                throw IOException("The completed firmware failed its official SHA-256 check. The partial file was rejected and removed.")
             }
 
             try {
                 validatePupStructure(temporary, asset.fileName)
             } catch (error: Exception) {
                 temporary.delete()
-                checkpoint.delete()
+                android.util.AtomicFile(checkpoint).delete()
                 throw error
             }
 
-            // Only the verified complete PUP receives its final filename.
             if (!temporary.renameTo(destination)) {
                 throw IOException("Could not finalize the verified firmware download.")
             }
-            checkpoint.delete()
-            checkpointTemp.delete()
+            android.util.AtomicFile(checkpoint).delete()
             return destination
         } finally {
             connection.disconnect()
         }
     }
 
+    private fun persistVerifiedFirmwarePrefix(
+        partial: File,
+        checkpoint: File,
+        asset: BundledFirmwareAsset,
+        chunkHashes: MutableList<String>
+    ): Long {
+        if (!partial.isFile) {
+            throw IOException("Partial firmware file is missing.")
+        }
+
+        val maximumBlocks = minOf(
+            partial.length() / FIRMWARE_BLOCK_SIZE,
+            asset.expectedSize / FIRMWARE_BLOCK_SIZE
+        ).toInt()
+        if (chunkHashes.size > maximumBlocks) {
+            chunkHashes.subList(maximumBlocks, chunkHashes.size).clear()
+        }
+
+        while (chunkHashes.size < maximumBlocks) {
+            val blockOffset = chunkHashes.size.toLong() * FIRMWARE_BLOCK_SIZE
+            chunkHashes.add(
+                calculateSha256Range(partial, blockOffset, FIRMWARE_BLOCK_SIZE)
+            )
+        }
+
+        val committedOffset = chunkHashes.size.toLong() * FIRMWARE_BLOCK_SIZE
+        RandomAccessFile(partial, "rw").use { output ->
+            if (output.length() < committedOffset) {
+                throw IOException("A firmware block is shorter than its recorded checkpoint.")
+            }
+            output.setLength(committedOffset)
+            output.fd.sync()
+        }
+
+        if (committedOffset > 0L) {
+            writeFirmwareDownloadCheckpoint(checkpoint, partial, asset, chunkHashes)
+        } else {
+            android.util.AtomicFile(checkpoint).delete()
+        }
+        return committedOffset
+    }
+
     private fun readFirmwareDownloadCheckpoint(
         checkpoint: File,
         partial: File,
         asset: BundledFirmwareAsset
-    ): Long? = runCatching {
-        if (!checkpoint.isFile || !partial.isFile) return@runCatching null
-        val fields = checkpoint.readText(Charsets.US_ASCII).split('\n')
-        if (fields.size != 5 || fields[0] != FIRMWARE_CHECKPOINT_VERSION) {
+    ): FirmwareDownloadCheckpoint? = runCatching {
+        val contents = android.util.AtomicFile(checkpoint)
+            .openRead()
+            .bufferedReader(Charsets.US_ASCII)
+            .use { it.readText() }
+        val fields = contents.split('\n')
+        if (fields.size != 6 || fields[0] != FIRMWARE_CHECKPOINT_VERSION) {
             return@runCatching null
         }
         if (fields[1] != asset.expectedSize.toString() ||
@@ -707,27 +756,58 @@ class InstallForegroundService : Service() {
         }
 
         val offset = fields[3].toLongOrNull() ?: return@runCatching null
-        if (offset < 0L || offset > asset.expectedSize || offset > partial.length()) {
+        if (offset < 0L ||
+            offset > asset.expectedSize ||
+            offset % FIRMWARE_BLOCK_SIZE != 0L ||
+            offset > partial.length()
+        ) {
             return@runCatching null
         }
 
-        val payload = fields.take(4).joinToString("\n")
-        val expectedCheckpointHash = sha256Text(payload)
-        if (!fields[4].equals(expectedCheckpointHash, ignoreCase = true)) {
+        val hashes = if (fields[4].isEmpty()) emptyList() else fields[4].split(',')
+        if (hashes.size.toLong() != offset / FIRMWARE_BLOCK_SIZE ||
+            hashes.any { !it.matches(SHA256_HEX_REGEX) }
+        ) {
             return@runCatching null
         }
-        offset
+
+        val payload = fields.take(5).joinToString("\n")
+        if (!fields[5].equals(sha256Text(payload), ignoreCase = true)) {
+            return@runCatching null
+        }
+
+        // Verify saved bytes block-by-block. Keep an intact prefix if one later
+        // block is damaged; the damaged block and everything after it are discarded.
+        val verifiedHashes = mutableListOf<String>()
+        for ((index, expectedBlockHash) in hashes.withIndex()) {
+            val blockOffset = index.toLong() * FIRMWARE_BLOCK_SIZE
+            val actualBlockHash = calculateSha256Range(
+                partial,
+                blockOffset,
+                FIRMWARE_BLOCK_SIZE
+            )
+            if (!actualBlockHash.equals(expectedBlockHash, ignoreCase = true)) {
+                break
+            }
+            verifiedHashes.add(expectedBlockHash)
+        }
+
+        FirmwareDownloadCheckpoint(
+            offset = verifiedHashes.size.toLong() * FIRMWARE_BLOCK_SIZE,
+            chunkHashes = verifiedHashes
+        )
     }.getOrNull()
 
     private fun writeFirmwareDownloadCheckpoint(
         checkpoint: File,
-        checkpointTemp: File,
         partial: File,
         asset: BundledFirmwareAsset,
-        offset: Long
+        chunkHashes: List<String>
     ) {
-        if (offset < 0L || offset > asset.expectedSize || !partial.isFile ||
-            partial.length() != offset
+        val offset = chunkHashes.size.toLong() * FIRMWARE_BLOCK_SIZE
+        if (offset <= 0L || offset > asset.expectedSize ||
+            !partial.isFile || partial.length() < offset ||
+            chunkHashes.any { !it.matches(SHA256_HEX_REGEX) }
         ) {
             throw IOException("Refusing to save an inconsistent firmware download checkpoint.")
         }
@@ -736,26 +816,54 @@ class InstallForegroundService : Service() {
             FIRMWARE_CHECKPOINT_VERSION,
             asset.expectedSize.toString(),
             asset.expectedSha256.lowercase(),
-            offset.toString()
+            offset.toString(),
+            chunkHashes.joinToString(",")
         ).joinToString("\n")
         val contents = payload + "\n" + sha256Text(payload)
 
-        if (checkpointTemp.exists() && !checkpointTemp.delete()) {
-            throw IOException("Could not clear an incomplete firmware checkpoint write.")
-        }
-        FileOutputStream(checkpointTemp).use { output ->
+        // AtomicFile keeps the previous checkpoint recoverable if the process stops
+        // while the new checkpoint is being written.
+        val atomicFile = android.util.AtomicFile(checkpoint)
+        var output: FileOutputStream? = null
+        try {
+            output = atomicFile.startWrite()
             output.write(contents.toByteArray(Charsets.US_ASCII))
             output.fd.sync()
+            atomicFile.finishWrite(output)
+            output = null
+        } catch (error: IOException) {
+            output?.let { stream -> runCatching { atomicFile.failWrite(stream) } }
+            throw error
+        }
+    }
+
+    private fun calculateSha256Range(
+        file: File,
+        offset: Long,
+        length: Long
+    ): String {
+        if (!file.isFile || offset < 0L || length <= 0L ||
+            offset > file.length() - length
+        ) {
+            throw IOException("Cannot hash a missing or incomplete firmware block.")
         }
 
-        // A crash between delete and rename loses the checkpoint, never validates
-        // an incomplete file; recovery safely restarts that partial download.
-        if (checkpoint.exists() && !checkpoint.delete()) {
-            throw IOException("Could not replace the previous firmware checkpoint.")
+        val digest = MessageDigest.getInstance("SHA-256")
+        RandomAccessFile(file, "r").use { input ->
+            input.seek(offset)
+            val buffer = ByteArray(COPY_BUFFER_SIZE)
+            var remaining = length
+            while (remaining > 0L) {
+                val requested = minOf(buffer.size.toLong(), remaining).toInt()
+                val count = input.read(buffer, 0, requested)
+                if (count < 0) {
+                    throw IOException("Firmware block ended before its expected length.")
+                }
+                digest.update(buffer, 0, count)
+                remaining -= count
+            }
         }
-        if (!checkpointTemp.renameTo(checkpoint)) {
-            throw IOException("Could not commit the firmware download checkpoint.")
-        }
+        return digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     private fun sha256Text(value: String): String {
@@ -1182,8 +1290,10 @@ class InstallForegroundService : Service() {
         private const val DOWNLOAD_CONNECT_TIMEOUT_MS = 30_000
         private const val DOWNLOAD_READ_TIMEOUT_MS = 60_000
         private const val DOWNLOAD_SYNC_INTERVAL_BYTES = 1024L * 1024L
-        private const val FIRMWARE_CHECKPOINT_VERSION = "VITA3K_FW_PARTIAL_V1"
+        private const val FIRMWARE_BLOCK_SIZE = 1024L * 1024L
+        private const val FIRMWARE_CHECKPOINT_VERSION = "VITA3K_FW_BLOCKS_V2"
         private val CONTENT_RANGE_REGEX = Regex("""bytes (\d+)-(\d+)/(\d+)""")
+        private val SHA256_HEX_REGEX = Regex("""[0-9a-fA-F]{64}""")
         private const val MAX_FIRMWARE_REDIRECTS = 5
         private const val PUP_HEADER_SIZE = 0x80
         private const val PUP_RECORD_SIZE = 0x20
