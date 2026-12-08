@@ -130,6 +130,7 @@ internal fun rememberSettingsSearchEntries(
             add(entry(SettingsCategory.Debug, R.string.settings_debug_log_exports, R.string.settings_debug_log_exports_desc, scope = SettingsScope.Global, keywords = "export symbols hle"))
         }
         add(entry(SettingsCategory.Debug, R.string.settings_debug_log_active_shaders, R.string.settings_debug_log_active_shaders_desc))
+        add(entry(SettingsCategory.Debug, R.string.settings_emulator_game_session_logs_title, R.string.settings_emulator_game_session_logs_desc, keywords = "automatic game session logs fps frame time cpu ram memory thermal temperature crash renderer diagnostics"))
         add(entry(SettingsCategory.Debug, R.string.settings_debug_log_uniforms, R.string.settings_debug_log_uniforms_desc))
         add(entry(SettingsCategory.Debug, R.string.settings_debug_color_surface, R.string.settings_debug_color_surface_desc))
         if (isVulkan) {
