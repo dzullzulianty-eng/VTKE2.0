@@ -473,9 +473,11 @@ fun SettingsRoute(
             confirmButton = {
                 TextButton(onClick = {
                     showDeleteCustomConfigDialog = false
-                    OverlayStore.deleteGameOverride(context, overlayScopeId)
-                    reloadOverlayState()
                     viewModel.deleteCustomConfig { restartRequired ->
+                        // Remove the matching touch-control override only after the
+                        // native per-game configuration has been deleted successfully.
+                        OverlayStore.deleteGameOverride(context, overlayScopeId)
+                        reloadOverlayState()
                         if (restartRequired.isNotEmpty()) {
                             pendingRestartSettings = restartRequired
                         }
