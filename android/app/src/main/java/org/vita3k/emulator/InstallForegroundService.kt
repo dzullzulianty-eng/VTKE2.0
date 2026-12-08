@@ -507,9 +507,13 @@ class InstallForegroundService : Service() {
                 }
 
                 HttpURLConnection.HTTP_OK -> {
-                    // If the server ignores Range, it sent byte zero onward. Truncate
-                    // the partial file rather than appending a duplicate full package.
-                    resumeOffset = 0L
+                    if (resumeOffset > 0L) {
+                        // Keep the partial file if this endpoint refuses byte-range resume.
+                        throw IOException(
+                            "The firmware server did not accept the resume request. " +
+                                "The saved partial download was kept; this server may not support resumable downloads."
+                        )
+                    }
                     false
                 }
 
@@ -575,7 +579,7 @@ class InstallForegroundService : Service() {
 
             if (copied != asset.expectedSize || temporary.length() != asset.expectedSize) {
                 throw IOException(
-                    "The firmware download stopped at $copied of \${asset.expectedSize} bytes. " +
+                    "The firmware download stopped at $copied of " + asset.expectedSize + " bytes. " +
                         "The saved data was kept and will resume on retry."
                 )
             }
