@@ -352,28 +352,43 @@ bool delete_custom_config(const fs::path &config_path, const std::string &app_pa
 
 int delete_all_custom_configs(const fs::path &config_path) {
     const auto config_dir = config_path / "config";
-    if (!fs::exists(config_dir) || !fs::is_directory(config_dir))
-        return 0;
+    std::error_code directory_error;
+    if (!fs::exists(config_dir, directory_error))
+        return directory_error ? -1 : 0;
+    if (!fs::is_directory(config_dir, directory_error))
+        return directory_error ? -1 : 0;
 
     int removed = 0;
-    for (const auto &entry : fs::directory_iterator(config_dir)) {
-        if (!entry.is_regular_file())
+    bool failed = false;
+    fs::directory_iterator it(config_dir, directory_error), end;
+    if (directory_error)
+        return -1;
+
+    for (; it != end; it.increment(directory_error)) {
+        if (directory_error) {
+            failed = true;
+            break;
+        }
+
+        std::error_code entry_error;
+        if (!it->is_regular_file(entry_error)) {
+            failed = failed || static_cast<bool>(entry_error);
+            continue;
+        }
+
+        const auto file_name = it->path().filename().string();
+        if (!it->path().has_extension() || it->path().extension() != ".xml" || !file_name.starts_with("config_"))
             continue;
 
-        const auto file_name = entry.path().filename().string();
-        if (!entry.path().has_extension() || entry.path().extension() != ".xml")
-            continue;
-        if (!file_name.starts_with("config_"))
-            continue;
-
-        std::error_code error;
-        if (fs::remove(entry.path(), error) && !error)
+        std::error_code remove_error;
+        if (fs::remove(it->path(), remove_error) && !remove_error)
             ++removed;
+        else if (remove_error)
+            failed = true;
     }
 
-    return removed;
+    return failed || directory_error ? -1 : removed;
 }
-
 bool has_custom_config(const fs::path &config_path, const std::string &app_path) {
     if (app_path.empty())
         return false;
