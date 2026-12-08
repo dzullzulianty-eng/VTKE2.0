@@ -109,7 +109,7 @@ internal fun OverlaySettingsRows(
             help = SettingsHelpEntry(
                 title = stringResource(R.string.settings_controls_show),
                 body = stringResource(R.string.settings_controls_show_desc),
-                scope = SettingsScope.Global
+                scope = SettingsScope.Both
             ),
             onShowHelp = onShowHelp
         )
@@ -127,7 +127,7 @@ internal fun OverlaySettingsRows(
             help = SettingsHelpEntry(
                 title = stringResource(R.string.settings_controls_hide_on_controller),
                 body = stringResource(R.string.settings_controls_hide_on_controller_desc),
-                scope = SettingsScope.Global
+                scope = SettingsScope.Both
             ),
             onShowHelp = onShowHelp
         )
@@ -139,7 +139,7 @@ internal fun OverlaySettingsRows(
             help = SettingsHelpEntry(
                 title = stringResource(R.string.settings_controls_l2r2),
                 body = stringResource(R.string.settings_controls_l2r2_desc),
-                scope = SettingsScope.Global
+                scope = SettingsScope.Both
             ),
             onShowHelp = onShowHelp
         )
@@ -151,7 +151,7 @@ internal fun OverlaySettingsRows(
             help = SettingsHelpEntry(
                 title = stringResource(R.string.settings_controls_l3r3),
                 body = stringResource(R.string.settings_controls_l3r3_desc),
-                scope = SettingsScope.Global
+                scope = SettingsScope.Both
             ),
             onShowHelp = onShowHelp
         )
@@ -163,7 +163,7 @@ internal fun OverlaySettingsRows(
             help = SettingsHelpEntry(
                 title = stringResource(R.string.settings_controls_touch_switch),
                 body = stringResource(R.string.settings_controls_touch_switch_desc),
-                scope = SettingsScope.Global
+                scope = SettingsScope.Both
             ),
             onShowHelp = onShowHelp
         )
@@ -175,7 +175,7 @@ internal fun OverlaySettingsRows(
             help = SettingsHelpEntry(
                 title = stringResource(R.string.settings_controls_hide_toggle),
                 body = stringResource(R.string.settings_controls_hide_toggle_desc),
-                scope = SettingsScope.Global
+                scope = SettingsScope.Both
             ),
             onShowHelp = onShowHelp
         )
@@ -192,7 +192,7 @@ internal fun OverlaySettingsRows(
             help = SettingsHelpEntry(
                 title = stringResource(R.string.settings_controls_scale),
                 body = stringResource(R.string.settings_controls_scale_desc),
-                scope = SettingsScope.Global
+                scope = SettingsScope.Both
             ),
             onShowHelp = onShowHelp
         )
@@ -209,7 +209,7 @@ internal fun OverlaySettingsRows(
             help = SettingsHelpEntry(
                 title = stringResource(R.string.settings_controls_opacity),
                 body = stringResource(R.string.settings_controls_opacity_desc),
-                scope = SettingsScope.Global
+                scope = SettingsScope.Both
             ),
             onShowHelp = onShowHelp
         )
