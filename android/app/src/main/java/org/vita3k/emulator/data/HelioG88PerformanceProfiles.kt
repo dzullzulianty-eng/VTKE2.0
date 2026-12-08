@@ -48,6 +48,7 @@ internal object HelioG88PerformanceProfiles {
      */
     fun applyOpenGlFallback(config: EmulatorConfig) {
         with(config) {
+            modulesMode = 0
             cpuOpt = true
             backendRenderer = "OpenGL"
             customDriverName = ""
