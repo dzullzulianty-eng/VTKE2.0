@@ -582,46 +582,65 @@ class InstallForegroundService : Service() {
             connection.inputStream.use { input ->
                 FileOutputStream(temporary, appendToPartial).use { output ->
                     val buffer = ByteArray(COPY_BUFFER_SIZE)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        copied += count
-                        if (copied > asset.expectedSize) {
-                            throw IOException("The firmware download exceeded its expected size.")
+                    try {
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            copied += count
+                            if (copied > asset.expectedSize) {
+                                throw IOException("The firmware download exceeded its expected size.")
+                            }
+
+                            output.write(buffer, 0, count)
+                            bytesSinceSync += count
+
+                            // Data is made durable before its checkpoint advances.
+                            // If a write/checkpoint is interrupted, the next run truncates
+                            // the file to the last committed offset instead of skipping bytes.
+                            if (bytesSinceSync >= DOWNLOAD_SYNC_INTERVAL_BYTES) {
+                                output.fd.sync()
+                                writeFirmwareDownloadCheckpoint(
+                                    checkpoint,
+                                    checkpointTemp,
+                                    temporary,
+                                    asset,
+                                    copied
+                                )
+                                bytesSinceSync = 0L
+                            }
+
+                            val downloadPercent =
+                                (copied * 100L / asset.expectedSize).toInt().coerceIn(0, 100)
+                            if (downloadPercent != previousPercent) {
+                                previousPercent = downloadPercent
+                                val overall = (
+                                    stageBase +
+                                        downloadPercent / 100f * 0.12f * stageSpan
+                                    ).toInt()
+                                onProgress(
+                                    operationId,
+                                    overall,
+                                    getString(R.string.private_firmware_downloading, asset.label)
+                                )
+                            }
                         }
-
-                        output.write(buffer, 0, count)
-                        bytesSinceSync += count
-
-                        // Data is made durable before its checkpoint advances.
-                        // If a write/checkpoint is interrupted, the next run truncates
-                        // the file to the last committed offset instead of skipping bytes.
-                        if (bytesSinceSync >= DOWNLOAD_SYNC_INTERVAL_BYTES) {
+                    } catch (error: IOException) {
+                        // Save the successfully written prefix even when a socket
+                        // read fails before the next normal 1 MiB checkpoint.
+                        runCatching {
                             output.fd.sync()
-                            writeFirmwareDownloadCheckpoint(
-                                checkpoint,
-                                checkpointTemp,
-                                temporary,
-                                asset,
-                                copied
-                            )
-                            bytesSinceSync = 0L
+                            val durableOffset = temporary.length()
+                            if (durableOffset in 0L..asset.expectedSize) {
+                                writeFirmwareDownloadCheckpoint(
+                                    checkpoint,
+                                    checkpointTemp,
+                                    temporary,
+                                    asset,
+                                    durableOffset
+                                )
+                            }
                         }
-
-                        val downloadPercent =
-                            (copied * 100L / asset.expectedSize).toInt().coerceIn(0, 100)
-                        if (downloadPercent != previousPercent) {
-                            previousPercent = downloadPercent
-                            val overall = (
-                                stageBase +
-                                    downloadPercent / 100f * 0.12f * stageSpan
-                                ).toInt()
-                            onProgress(
-                                operationId,
-                                overall,
-                                getString(R.string.private_firmware_downloading, asset.label)
-                            )
-                        }
+                        throw error
                     }
                     output.fd.sync()
                 }
