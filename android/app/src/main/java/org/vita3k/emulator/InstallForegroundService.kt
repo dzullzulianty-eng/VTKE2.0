@@ -220,6 +220,14 @@ class InstallForegroundService : Service() {
                         )
                     }
 
+                    // Re-check the finished file immediately before the native installer.
+                    // A failed or changed download must never be handed to Vita3K.
+                    if (!isVerifiedFirmwareFile(firmwarePup, asset)) {
+                        throw IOException(
+                            "The firmware file changed or failed integrity verification before installation."
+                        )
+                    }
+
                     // Keep verified PUPs in app-private persistent storage. Reuse them
                     // on retry; never delete firmware packages automatically.
                     InstallRepository.installFirmware(firmwarePup.absolutePath) { percent, _ ->
@@ -886,6 +894,15 @@ class InstallForegroundService : Service() {
     }
 
     private suspend fun installFirmware(operationId: Long, path: String): InstallResult {
+        // Reject malformed/truncated manually selected firmware before it reaches
+        // the native installer. Manual locale variants do not share one pinned hash,
+        // so they receive structural PUP validation instead of the bundle hash pin.
+        val firmwareFile = File(path)
+        if (!firmwareFile.isFile || firmwareFile.length() < PUP_HEADER_SIZE) {
+            throw IOException("The selected firmware file is missing or too small to be a valid PUP.")
+        }
+        validatePupStructure(firmwareFile, firmwareFile.name)
+
         // Preserve the user's original PUP after installation; firmware source files
         // are never offered for automatic cleanup.
         val version = InstallRepository.installFirmware(path) { pct, status ->
