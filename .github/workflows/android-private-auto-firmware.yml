@@ -31,17 +31,59 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK, NDK and CMake
+      # GitHub's ubuntu-24.04 image already provides the Android SDK.
+      # Avoid the setup-android action here: it was the failing step in the
+      # previous runs, before sdkmanager or Gradle could execute.
+      - name: Configure preinstalled Android SDK
+        shell: bash
         run: |
-          sdkmanager --install \
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          if [[ ! -d "$SDK_ROOT" ]]; then
+            echo "::error::Android SDK directory not found: $SDK_ROOT"
+            exit 1
+          fi
+
+          SDKMANAGER="$(command -v sdkmanager || true)"
+          if [[ -z "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -type f -name sdkmanager -print -quit 2>/dev/null || true)"
+          fi
+          if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
+            echo "::error::sdkmanager was not found under $SDK_ROOT"
+            find "$SDK_ROOT" -maxdepth 4 -type f -name sdkmanager -print || true
+            exit 1
+          fi
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$(dirname "$SDKMANAGER")" >> "$GITHUB_PATH"
+          echo "Using SDK: $SDK_ROOT"
+          echo "Using sdkmanager: $SDKMANAGER"
+          "$SDKMANAGER" --version
+
+          set +o pipefail
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          set -o pipefail
+
+          "$SDKMANAGER" --install \
             "platform-tools" \
             "platforms;android-37.2" \
             "build-tools;37.0.0" \
             "ndk;30.0.16248370" \
             "cmake;3.22.1"
+
+      - name: Verify Android toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -d "$ANDROID_SDK_ROOT/platforms/android-37.2"
+          test -d "$ANDROID_SDK_ROOT/build-tools/37.0.0"
+          test -d "$ANDROID_SDK_ROOT/ndk/30.0.16248370"
+          test -d "$ANDROID_SDK_ROOT/cmake/3.22.1"
+          java -version
+          cmake --version
+          "${ANDROID_SDK_ROOT}/ndk/30.0.16248370/ndk-build" --version
 
       - name: Build APK with automatic official firmware download
         working-directory: android
