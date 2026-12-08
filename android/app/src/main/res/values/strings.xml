@@ -661,6 +661,9 @@
     <string name="settings_emulator_ui_language_desc">Select the interface language used by the Android frontend.\nUse System Default to follow the operating system language.</string>
     <string name="settings_emulator_storage_folder">Emulated System Storage Folder</string>
     <string name="settings_emulator_storage_folder_desc">Change the location of the emulated system storage folder.\nIf you move to a different folder, move your existing data there manually.</string>
+    <string name="settings_emulator_game_session_logs_title">Automatic Game Session Logs</string>
+    <string name="settings_emulator_game_session_logs_desc">Automatically stores local game session start/end, pause/resume and interrupted-session events. Every 15 seconds while the emulator is foregrounded it records process CPU use, app memory (PSS), Java/native heap, available system RAM and Android thermal status; battery temperature is included when the device exposes it. The report also includes Vita3K native renderer logs and Android crash history. Direct FPS/frame-time sampling is not yet available in this build.</string>
+    <string name="settings_emulator_game_session_logs_share">Share Game Session Report</string>
     <string name="settings_emulator_share_log">Share diagnostic report</string>
     <string name="settings_emulator_share_log_desc">Share the latest Android crash report, recent frontend events, and the Vita3K native renderer log to help diagnose crashes, missing textures, shader failures, and other graphics issues.</string>
     <string name="settings_emulator_not_ready">Emulator core is not ready, so settings could not be loaded. Check storage access and restart the app.</string>
