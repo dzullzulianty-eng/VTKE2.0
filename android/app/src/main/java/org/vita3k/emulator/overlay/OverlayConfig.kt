@@ -3,7 +3,7 @@ package org.vita3k.emulator.overlay
 import android.content.Context
 
 val DEFAULT_OVERLAY_MASK: Int =
-    InputOverlay.OVERLAY_MASK_BASIC or InputOverlay.OVERLAY_MASK_L2R2
+    InputOverlay.OVERLAY_MASK_BASIC
 
 data class OverlayConfig(
     val overlayMask: Int = DEFAULT_OVERLAY_MASK,
