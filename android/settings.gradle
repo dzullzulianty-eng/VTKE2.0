@@ -1,7 +1,8 @@
 pluginManagement {
 	repositories {
-		gradlePluginPortal()
+		// Android Gradle Plugin artifacts are published by Google Maven.
 		google()
+		gradlePluginPortal()
 		mavenCentral()
 	}
 	// Resolve the Android Gradle plugin by its published Maven module. This

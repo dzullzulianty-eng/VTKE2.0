@@ -125,12 +125,24 @@ jobs:
           source ./.ci/common.sh
           download_android_strings android/app/src/main/res
 
+      - name: Verify Google Maven Android Gradle Plugin availability
+        shell: bash
+        run: |
+          set -euo pipefail
+          AGP_POM="https://dl.google.com/dl/android/maven2/com/android/tools/build/gradle/9.2.1/gradle-9.2.1.pom"
+          curl --fail --silent --show-error --location \
+            --retry 5 --retry-all-errors --retry-delay 3 \
+            "$AGP_POM" -o "$RUNNER_TEMP/agp-9.2.1.pom"
+          grep -q '<artifactId>gradle</artifactId>' "$RUNNER_TEMP/agp-9.2.1.pom"
+          echo "Google Maven AGP 9.2.1 POM is reachable."
+
       - name: Build APK with automatic official firmware download
         working-directory: android
         run: |
           chmod +x ./gradlew
           ./gradlew :app:assembleRelease \
             -PprivateFirmwareBundle=true \
+            --refresh-dependencies \
             --no-daemon \
             --stacktrace
 

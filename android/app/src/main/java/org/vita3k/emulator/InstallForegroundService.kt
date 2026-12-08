@@ -408,7 +408,9 @@ class InstallForegroundService : Service() {
         stageSpan: Float
     ): File {
         val sourceUrl = URL(asset.downloadUrl)
-        if (sourceUrl.protocol != "http" || sourceUrl.host != asset.allowedHost) {
+        if (sourceUrl.protocol !in setOf("http", "https") ||
+            sourceUrl.host != asset.allowedHost
+        ) {
             throw IOException("Firmware source host is not on the approved PlayStation allowlist.")
         }
 
@@ -448,21 +450,8 @@ class InstallForegroundService : Service() {
             throw IOException("Could not clear an incomplete firmware download.")
         }
 
-        val connection = sourceUrl.openConnection() as HttpURLConnection
+        val connection = openOfficialFirmwareConnection(sourceUrl, asset)
         try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = DOWNLOAD_CONNECT_TIMEOUT_MS
-            connection.readTimeout = DOWNLOAD_READ_TIMEOUT_MS
-            connection.useCaches = false
-            connection.requestMethod = "GET"
-            connection.setRequestProperty("Accept", "application/octet-stream")
-            connection.setRequestProperty("Accept-Encoding", "identity")
-            connection.setRequestProperty("User-Agent", "Vita3K-Android-Firmware-Setup")
-
-            val responseCode = connection.responseCode
-            if (responseCode != HttpURLConnection.HTTP_OK) {
-                throw IOException("PlayStation firmware server returned HTTP $responseCode.")
-            }
 
             val reportedLength = connection.getHeaderFieldLong("Content-Length", -1L)
             if (reportedLength > 0L && reportedLength != asset.expectedSize) {
@@ -528,6 +517,63 @@ class InstallForegroundService : Service() {
             throw error
         } finally {
             connection.disconnect()
+        }
+    }
+
+    /**
+     * Opens the pinned PlayStation endpoint and follows only bounded redirects
+     * that remain on the package's allowlisted host. HTTPS may never downgrade
+     * back to HTTP. Sony's legacy HTTP update endpoints can redirect to HTTPS.
+     */
+    private fun openOfficialFirmwareConnection(
+        initialUrl: URL,
+        asset: BundledFirmwareAsset
+    ): HttpURLConnection {
+        var currentUrl = initialUrl
+        var followedHttps = false
+        var redirects = 0
+
+        while (true) {
+            if (currentUrl.host != asset.allowedHost ||
+                currentUrl.protocol !in setOf("http", "https")
+            ) {
+                throw IOException("Firmware redirect left the approved PlayStation host.")
+            }
+            if (followedHttps && currentUrl.protocol != "https") {
+                throw IOException("Refusing an insecure firmware redirect downgrade.")
+            }
+
+            val connection = currentUrl.openConnection() as HttpURLConnection
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = DOWNLOAD_CONNECT_TIMEOUT_MS
+            connection.readTimeout = DOWNLOAD_READ_TIMEOUT_MS
+            connection.useCaches = false
+            connection.requestMethod = "GET"
+            connection.setRequestProperty("Accept", "application/octet-stream")
+            connection.setRequestProperty("Accept-Encoding", "identity")
+            connection.setRequestProperty("User-Agent", "Vita3K-Android-Firmware-Setup")
+
+            val responseCode = connection.responseCode
+            if (responseCode in 300..399) {
+                val location = connection.getHeaderField("Location")
+                connection.disconnect()
+                if (location.isNullOrBlank()) {
+                    throw IOException("PlayStation firmware server returned a redirect without a destination.")
+                }
+                if (redirects >= MAX_FIRMWARE_REDIRECTS) {
+                    throw IOException("PlayStation firmware server redirected too many times.")
+                }
+                followedHttps = followedHttps || currentUrl.protocol == "https"
+                currentUrl = URL(currentUrl, location)
+                redirects++
+                continue
+            }
+
+            if (responseCode != HttpURLConnection.HTTP_OK) {
+                connection.disconnect()
+                throw IOException("PlayStation firmware server returned HTTP $responseCode.")
+            }
+            return connection
         }
     }
 
@@ -876,6 +922,7 @@ class InstallForegroundService : Service() {
         private const val COPY_BUFFER_SIZE = 64 * 1024
         private const val DOWNLOAD_CONNECT_TIMEOUT_MS = 30_000
         private const val DOWNLOAD_READ_TIMEOUT_MS = 60_000
+        private const val MAX_FIRMWARE_REDIRECTS = 5
         private const val PUP_HEADER_SIZE = 0x80
         private const val PUP_RECORD_SIZE = 0x20
         private const val PUP_RECORD_COUNT_OFFSET = 0x18
