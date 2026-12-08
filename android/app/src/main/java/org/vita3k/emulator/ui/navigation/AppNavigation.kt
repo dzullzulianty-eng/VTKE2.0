@@ -12,7 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,7 +97,9 @@ fun AppNavigation(
         value = if (AppStorage.isInitialSetupCompleted(context)) ROUTE_APPS_LIST else ROUTE_INITIAL_SETUP
     }
     val startupGame = appsListViewModel.apps.firstOrNull { AttackOnTitanGame.matches(it.titleId) }
-    var startupAutoLaunchChecked by rememberSaveable { mutableStateOf(false) }
+    // This gate is deliberately not saveable: a fresh app opening after Android
+    // restores or recreates the task must be allowed to launch the installed game.
+    var startupAutoLaunchChecked by remember { mutableStateOf(false) }
     var startupAutoLaunchActive by remember { mutableStateOf(false) }
     // These are transient bootstrap states. Reset them after process death so a
     // killed first-run download is retried instead of leaving a stuck loading page.
@@ -112,13 +114,15 @@ fun AppNavigation(
 
     ImmersiveLandscapeEffect(activity = activity, enabled = trophyRouteActive)
 
-    // Reset the one-shot launch gate when the whole app returns from the background.
-    // Switching between MainActivity and Emulator does not background the process,
-    // so returning from gameplay will not accidentally launch the game again.
-    DisposableEffect(Unit) {
+    // Reset only when the launcher itself returns to the foreground. Do not
+    // mistake Android's file picker or the child Emulator activity for a new
+    // launcher session.
+    DisposableEffect(activity) {
         val processLifecycle = ProcessLifecycleOwner.get().lifecycle
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_START) {
+            if (event == Lifecycle.Event.ON_START &&
+                activity?.shouldResetStartupAutoLaunchOnForeground() == true
+            ) {
                 startupAutoLaunchChecked = false
             }
         }
@@ -457,7 +461,10 @@ fun AppNavigation(
                     )
                 }
                 startupAutoLaunchActive -> {
-                    GameLaunchLoadingScreen()
+                    GameLaunchLoadingScreen(
+                        title = "MEMUAT ATTACK ON TITAN",
+                        message = "Memeriksa firmware dan menyiapkan game. Mohon tunggu sampai proses pemuatan selesai."
+                    )
                 }
                 else -> {
                     AppsListScreen(
