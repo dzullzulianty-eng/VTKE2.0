@@ -85,6 +85,21 @@ class AppsListViewModel(application: Application) : AndroidViewModel(application
                 val success = AppRepository.initialize(storagePath)
                 initialized = success
                 if (success) {
+                    // Re-scan the persistent Vita app directory on every cold start.
+                    // This recovers installed games even when the app-list cache is
+                    // missing or stale, without asking the user to import the ZIP again.
+                    try {
+                        AppRepository.refreshAppsList()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (scanError: Exception) {
+                        Log.w(
+                            TAG,
+                            "Could not rescan installed games during startup; using the native app cache.",
+                            scanError
+                        )
+                    }
+
                     firmwareInstallState = AppRepository.getFirmwareInstallState()
                     loadApps()
                     startCompatibilitySync()
