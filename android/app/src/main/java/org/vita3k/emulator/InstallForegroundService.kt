@@ -310,9 +310,14 @@ class InstallForegroundService : Service() {
             directory,
             asset.fileName.removeSuffix(".PUP") + "_VERIFIED.PUP"
         )
+        val embeddedPup = File(
+            directory,
+            asset.fileName.removeSuffix(".PUP") + "_FROM_APK.PUP"
+        )
         val cachedPup = when {
             isVerifiedFirmwareFile(primaryPup, asset) -> primaryPup
             isVerifiedFirmwareFile(alternatePup, asset) -> alternatePup
+            isVerifiedFirmwareFile(embeddedPup, asset) -> embeddedPup
             else -> null
         }
         if (cachedPup != null) {
@@ -328,8 +333,9 @@ class InstallForegroundService : Service() {
         val destination = when {
             !primaryPup.exists() -> primaryPup
             !alternatePup.exists() -> alternatePup
+            !embeddedPup.exists() -> embeddedPup
             else -> throw IOException(
-                "Existing PUP files were preserved, but neither copy passed verification."
+                "Existing PUP files were preserved, but no safe destination remains for the APK copy."
             )
         }
         val temporary = File(directory, destination.name + ".embedded.partial")
