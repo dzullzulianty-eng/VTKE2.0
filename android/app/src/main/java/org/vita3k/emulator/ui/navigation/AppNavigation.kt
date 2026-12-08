@@ -81,7 +81,7 @@ fun AppNavigation(
     installViewModel: InstallViewModel,
     settingsViewModel: SettingsViewModel,
     userManagementViewModel: UserManagementViewModel,
-    onAppLaunch: (AppInfo) -> Unit,
+    onAppLaunch: (AppInfo) -> Boolean,
     onCreateAppShortcut: (AppInfo) -> Unit
 ) {
     val navController = rememberNavController()
@@ -234,7 +234,9 @@ fun AppNavigation(
         }
 
         if (activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true) {
-            onAppLaunch(gameToLaunch)
+            if (!onAppLaunch(gameToLaunch)) {
+                startupAutoLaunchActive = false
+            }
         } else {
             // Keep the one-shot gate set. A real launcher foreground transition
             // resets it; file-picker returns and the running game do not.
