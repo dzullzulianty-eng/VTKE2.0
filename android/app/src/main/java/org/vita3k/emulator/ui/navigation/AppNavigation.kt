@@ -8,6 +8,7 @@ import androidx.compose.animation.ExitTransition
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -96,9 +97,12 @@ fun AppNavigation(
         value = if (AppStorage.isInitialSetupCompleted(context)) ROUTE_APPS_LIST else ROUTE_INITIAL_SETUP
     }
     val startupGame = appsListViewModel.apps.firstOrNull { AttackOnTitanGame.matches(it.titleId) }
-    // This gate is deliberately not saveable: a fresh app opening after Android
-    // restores or recreates the task must be allowed to launch the installed game.
-    var startupAutoLaunchChecked by remember { mutableStateOf(false) }
+    // One automatic launch is allowed per genuine launcher session. The session
+    // counter is incremented by MainActivity only after a normal app reopen.
+    // A new process starts at session zero with a fresh local gate.
+    var startupAutoLaunchCheckedSession by remember { mutableIntStateOf(-1) }
+    val startupAutoLaunchChecked =
+        startupAutoLaunchCheckedSession == startupLaunchSession
     var startupAutoLaunchActive by remember { mutableStateOf(false) }
     // These are transient bootstrap states. Reset them after process death so a
     // killed first-run download is retried instead of leaving a stuck loading page.
@@ -111,15 +115,20 @@ fun AppNavigation(
         !firmwareReady &&
         !firmwareBootstrapDismissed
 
-    ImmersiveLandscapeEffect(activity = activity, enabled = trophyRouteActive)
+    val canAutoLaunchGame =
+        currentBackStackEntry?.destination?.route == ROUTE_APPS_LIST &&
+            appsListViewModel.initialized &&
+            !appsListViewModel.loading &&
+            startupGame != null &&
+            firmwareReady &&
+            !showFirmwareBootstrap &&
+            !firmwareBootstrapFailed
+    // Compute this during composition so the loading screen replaces the dashboard
+    // on the very first eligible frame, without briefly flashing the Play button.
+    val showGameLaunchTransition =
+        startupAutoLaunchActive || (!startupAutoLaunchChecked && canAutoLaunchGame)
 
-    // MainActivity increments this only for a real launcher reopen. It leaves
-    // the one-shot gate untouched when returning from a picker or Emulator.
-    LaunchedEffect(startupLaunchSession) {
-        if (startupLaunchSession > 0) {
-            startupAutoLaunchChecked = false
-        }
-    }
+    ImmersiveLandscapeEffect(activity = activity, enabled = trophyRouteActive)
 
     fun retryAutomaticFirmwareSetup() {
         firmwareBootstrapFailed = false
@@ -209,10 +218,8 @@ fun AppNavigation(
             return@LaunchedEffect
         }
 
-        if (startupGame == null) {
-            startupAutoLaunchChecked = true
-        } else {
-            startupAutoLaunchChecked = true
+        startupAutoLaunchCheckedSession = startupLaunchSession
+        if (startupGame != null) {
             startupAutoLaunchActive = true
         }
     }
@@ -477,7 +484,7 @@ fun AppNavigation(
                         onContinue = { continueToImportDashboard() }
                     )
                 }
-                startupAutoLaunchActive -> {
+                showGameLaunchTransition -> {
                     GameLaunchLoadingScreen(
                         title = "MEMUAT ATTACK ON TITAN",
                         message = "Memeriksa firmware dan menyiapkan game. Mohon tunggu sampai proses pemuatan selesai."
