@@ -212,13 +212,23 @@ class MainActivity : AppCompatActivity() {
         folderPermissionLauncher.launch(StorageAccess.missingStoragePermissions(this))
     }
 
-    private fun launchApp(titleId: String, appTitle: String) {
+    private fun launchApp(titleId: String, appTitle: String): Boolean {
+        if (emulatorLaunchPending) {
+            return false
+        }
+
         emulatorLaunchPending = true
-        try {
+        return try {
             emulatorLauncher.launch(Emulator.createLaunchIntent(this, titleId, appTitle))
+            true
         } catch (error: Exception) {
             emulatorLaunchPending = false
-            throw error
+            Toast.makeText(
+                this,
+                "Game tidak dapat dibuka: ${error.message ?: "kesalahan tidak diketahui"}",
+                Toast.LENGTH_LONG
+            ).show()
+            false
         }
     }
 
