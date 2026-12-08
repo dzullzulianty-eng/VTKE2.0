@@ -1,5 +1,10 @@
 name: Build CI
 
+# Keep the newest run for each branch; newer pushes supersede older CI runs.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     paths-ignore:
@@ -16,7 +21,32 @@ env:
   AUTOTESTS_REF: e34c369f93e968a3ac4b7c349e56431c7a013f3c
 
 jobs:
+  cancel-older-runs:
+    name: Cancel older Actions runs
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel every other queued or running workflow run in this repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          current_run="${GITHUB_RUN_ID}"
+          mapfile -t older_runs < <(
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" \
+              --jq ".workflow_runs[] | select(.id != ${current_run}) | select(.status == \"queued\" or .status == \"in_progress\" or .status == \"waiting\" or .status == \"requested\" or .status == \"pending\") | .id"
+          )
+          for run_id in "${older_runs[@]}"; do
+            echo "Cancelling workflow run ${run_id}"
+            if ! gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/runs/${run_id}/cancel"; then
+              echo "::warning::GitHub did not accept cancellation for run ${run_id}"
+            fi
+          done
+
   desktop-build:
+    needs: cancel-older-runs
     name: Desktop (${{ matrix.platform }})
     runs-on: ${{ matrix.runs_on }}
 
@@ -215,6 +245,7 @@ jobs:
 
   # The desktop build of Linux x64 on its own, so the autotests start as soon as it is done
   linux-x64-build:
+    needs: cancel-older-runs
     name: Desktop (${{ matrix.platform }})
     runs-on: ${{ matrix.runs_on }}
 
@@ -287,6 +318,7 @@ jobs:
           bash ./.ci/run-autotests.sh vita3k/bin/Vita3K autotests
 
   android-build:
+    needs: cancel-older-runs
     name: Android
     runs-on: ubuntu-latest
     env:
