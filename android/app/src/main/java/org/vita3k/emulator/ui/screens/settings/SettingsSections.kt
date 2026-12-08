@@ -781,6 +781,26 @@ private fun GpuSettingsSection(
             help = null,
             onShowHelp = onShowHelp
         ) {
+            if (isVulkan) {
+                val outputResolutionTitle = stringResource(R.string.settings_gpu_output_resolution)
+                val outputResolutionOptions = listOf(
+                    stringResource(R.string.settings_gpu_output_resolution_native),
+                    stringResource(R.string.settings_gpu_output_resolution_400)
+                )
+                SettingsChoiceField(
+                    title = outputResolutionTitle,
+                    options = outputResolutionOptions,
+                    selectedIndex = if (cfg.outputResolutionHeight == 400) 1 else 0,
+                    onSelect = { index ->
+                        onUpdate { outputResolutionHeight = if (index == 1) 400 else 0 }
+                    },
+                    help = SettingsHelpEntry(
+                        title = outputResolutionTitle,
+                        body = stringResource(R.string.settings_gpu_output_resolution_desc)
+                    ),
+                    onShowHelp = onShowHelp
+                )
+            }
             // The dedicated Attack on Titan build uses one resolution control:
             // Vita native 960x544 multiplied by Scale Resolution.
             val resolutionMultipliers = if (isAttackOnTitanWingsOfFreedom) {
