@@ -51,6 +51,7 @@ struct AdhocAddressOption {
 };
 
 struct SettingsCommitResult {
+    bool persistence_succeeded = true;
     bool affected_running_game = false;
     bool runtime_settings_applied = false;
     bool active_source_is_custom = false;
