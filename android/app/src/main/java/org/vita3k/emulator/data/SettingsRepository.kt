@@ -72,11 +72,9 @@ internal object SettingsRepository {
         val restartRequiredSettings = RestartRequiredSetting.fromNative(nativeSaveResult)
         val hasCustomConfig = routeTitleId != null && NativeLib.hasCustomConfig(routeTitleId)
 
-        // JNI reports restart requirements, not a save-success boolean. For a
-        // per-game profile, verify that the file exists and that the native
-        // loader can read back the exact configuration before treating Save as
-        // successful. This prevents the UI from silently marking unsaved values
-        // as clean when the native write did not create/update the game profile.
+        // The native save sentinel reports filesystem write failures. For a
+        // per-game profile, also verify that the profile exists and that the
+        // native loader reads back the exact values before marking it as saved.
         if (effectiveTitleId != null) {
             check(hasCustomConfig) {
                 "Vita3K did not create the per-game settings file."
