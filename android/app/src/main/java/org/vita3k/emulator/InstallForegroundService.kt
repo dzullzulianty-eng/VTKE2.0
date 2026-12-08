@@ -485,18 +485,25 @@ class InstallForegroundService : Service() {
         // checkpoint rename, the older checkpoint remains authoritative.
         checkpointTemp.delete()
 
-        // Files left by older app versions have no durable checkpoint. They are
-        // deliberately restarted once rather than risking a resume from bytes that
-        // may not have reached storage before a sudden power/process loss.
+        // Reuse a checkpointed partial when its metadata is valid. A legacy or
+        // damaged checkpoint can still be migrated as an untrusted byte prefix:
+        // fsync it, record its current length, resume, and require the full pinned
+        // SHA-256 before the resulting file can ever become installable.
         var resumeOffset = if (temporary.isFile && temporary.length() > 0L) {
-            readFirmwareDownloadCheckpoint(checkpoint, temporary, asset)
-                ?: run {
-                    if (!temporary.delete()) {
-                        throw IOException("An unverified partial firmware file could not be reset safely.")
-                    }
-                    checkpoint.delete()
-                    0L
+            readFirmwareDownloadCheckpoint(checkpoint, temporary, asset) ?: run {
+                val legacyLength = temporary.length()
+                RandomAccessFile(temporary, "rw").use { partial ->
+                    partial.fd.sync()
                 }
+                writeFirmwareDownloadCheckpoint(
+                    checkpoint,
+                    checkpointTemp,
+                    temporary,
+                    asset,
+                    legacyLength
+                )
+                legacyLength
+            }
         } else {
             0L
         }
