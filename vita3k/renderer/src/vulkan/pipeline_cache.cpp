@@ -385,12 +385,12 @@ void PipelineCache::read_pipeline_cache() {
         return value;
     };
 
-    const uint32_t header_size = read_u32_le(0);
+    const uint32_t vulkan_header_size = read_u32_le(0);
     const uint32_t header_version = read_u32_le(4);
     const uint32_t vendor_id = read_u32_le(8);
     const uint32_t device_id = read_u32_le(12);
-    const bool has_compatible_header = header_size >= vulkan_cache_header_size
-        && header_size <= pipeline_data_size
+    const bool has_compatible_header = vulkan_header_size >= vulkan_cache_header_size
+        && vulkan_header_size <= pipeline_data_size
         && header_version == 1U
         && vendor_id == state.physical_device_properties.vendorID
         && device_id == state.physical_device_properties.deviceID
