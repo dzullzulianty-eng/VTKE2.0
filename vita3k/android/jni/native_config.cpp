@@ -620,10 +620,10 @@ bool should_hide_custom_driver_options(EmuEnvState *emuenv) {
         return static_cast<char>(std::tolower(ch));
     });
 
-    // Custom Android drivers are only supported for Qualcomm Adreno.
-    // Fail closed when the GPU identity is unavailable instead of exposing
-    // driver controls that cannot be validated safely.
-    return gpu_name.empty() || gpu_name.find("mali") != std::string::npos;
+    // Custom Android drivers are supported only on Qualcomm Adreno GPUs.
+    // Fail closed for Mali, PowerVR, software renderers, and unknown vendors:
+    // exposing the controls on those devices can trigger unsupported driver probes.
+    return gpu_name.find("adreno") == std::string::npos;
 }
 
 } // namespace
