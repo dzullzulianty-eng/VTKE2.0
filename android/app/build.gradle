@@ -99,11 +99,11 @@ android {
 	}
 
 	defaultConfig {
-		applicationId = "org.vita3k.emulator"
+		applicationId = "org.vita3k.emulator.aot"
 		minSdk = 28
 		targetSdk = 37
-		versionCode = 23
-		versionName = "0.2.3"
+		versionCode = 24
+		versionName = "0.2.4-aot"
 		buildConfigField "boolean", "PRIVATE_FIRMWARE_BUNDLE_ENABLED", privateFirmwareBundleEnabled.toString()
 		buildConfigField "boolean", "PRIVATE_FIRMWARE_ASSETS_EMBEDDED", embedPrivateFirmwareEnabled.toString()
 

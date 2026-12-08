@@ -1,6 +1,6 @@
 <resources>
     <!-- App name -->
-    <string name="app_name">Vita3K</string>
+    <string name="app_name">AOT: Wings of Freedom</string>
 
     <!-- Private, local-only firmware bootstrap -->
     <string name="private_firmware_initializing">Preparing the PS Vita system…</string>

@@ -1,39 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <integer name="BUTTON_CROSS_X">830</integer>
-    <integer name="BUTTON_CROSS_Y">485</integer>
-    <integer name="BUTTON_CIRCLE_X">895</integer>
-    <integer name="BUTTON_CIRCLE_Y">360</integer>
-    <integer name="BUTTON_SQUARE_X">765</integer>
-    <integer name="BUTTON_SQUARE_Y">360</integer>
-    <integer name="BUTTON_TRIANGLE_X">830</integer>
-    <integer name="BUTTON_TRIANGLE_Y">235</integer>
-    <integer name="BUTTON_SELECT_X">165</integer>
-    <integer name="BUTTON_SELECT_Y">805</integer>
-    <integer name="BUTTON_START_X">680</integer>
-    <integer name="BUTTON_START_Y">805</integer>
+    <!-- Face-button cluster: Square=ODM/Swing, Triangle=Attack, Cross=Jump, Circle=Action -->
+    <integer name="BUTTON_CROSS_X">810</integer>
+    <integer name="BUTTON_CROSS_Y">430</integer>
+    <integer name="BUTTON_CIRCLE_X">900</integer>
+    <integer name="BUTTON_CIRCLE_Y">290</integer>
+    <integer name="BUTTON_SQUARE_X">720</integer>
+    <integer name="BUTTON_SQUARE_Y">290</integer>
+    <integer name="BUTTON_TRIANGLE_X">810</integer>
+    <integer name="BUTTON_TRIANGLE_Y">150</integer>
+
+    <!-- Compact center utility controls -->
+    <integer name="BUTTON_SELECT_X">430</integer>
+    <integer name="BUTTON_SELECT_Y">35</integer>
+    <integer name="BUTTON_START_X">545</integer>
+    <integer name="BUTTON_START_Y">35</integer>
     <integer name="BUTTON_PS_X">475</integer>
-    <integer name="BUTTON_PS_Y">875</integer>
-    <integer name="DPAD_UP_X">15</integer>
-    <integer name="DPAD_UP_Y">245</integer>
-    <integer name="STICK_LEFT_X">35</integer>
-    <integer name="STICK_LEFT_Y">622</integer>
-    <integer name="STICK_RIGHT_X">810</integer>
-    <integer name="STICK_RIGHT_Y">670</integer>
+    <integer name="BUTTON_PS_Y">940</integer>
+
+    <!-- Directional input and camera/movement sticks -->
+    <integer name="DPAD_UP_X">25</integer>
+    <integer name="DPAD_UP_Y">230</integer>
+    <integer name="STICK_LEFT_X">25</integer>
+    <integer name="STICK_LEFT_Y">665</integer>
+    <integer name="STICK_RIGHT_X">800</integer>
+    <integer name="STICK_RIGHT_Y">665</integer>
+
+    <!-- Shoulder controls are separated into two rows to prevent overlap -->
     <integer name="TRIGGER_L_X">30</integer>
-    <integer name="TRIGGER_L_Y">-45</integer>
-    <integer name="TRIGGER_R_X">840</integer>
-    <integer name="TRIGGER_R_Y">-45</integer>
-    <integer name="TRIGGER_L2_X">200</integer>
-    <integer name="TRIGGER_L2_Y">-45</integer>
-    <integer name="TRIGGER_R2_X">670</integer>
-    <integer name="TRIGGER_R2_Y">-45</integer>
-    <integer name="TRIGGER_L3_X">320</integer>
-    <integer name="TRIGGER_L3_Y">5</integer>
-    <integer name="TRIGGER_R3_X">602</integer>
-    <integer name="TRIGGER_R3_Y">5</integer>
+    <integer name="TRIGGER_L_Y">25</integer>
+    <integer name="TRIGGER_R_X">850</integer>
+    <integer name="TRIGGER_R_Y">25</integer>
+    <integer name="TRIGGER_L2_X">185</integer>
+    <integer name="TRIGGER_L2_Y">25</integer>
+    <integer name="TRIGGER_R2_X">705</integer>
+    <integer name="TRIGGER_R2_Y">25</integer>
+    <integer name="TRIGGER_L3_X">280</integer>
+    <integer name="TRIGGER_L3_Y">690</integer>
+    <integer name="TRIGGER_R3_X">900</integer>
+    <integer name="TRIGGER_R3_Y">690</integer>
+
+    <!-- Legacy utility positions are kept available in the layout editor -->
     <integer name="BUTTON_TOUCH_SWITCH_X">475</integer>
-    <integer name="BUTTON_TOUCH_SWITCH_Y">5</integer>
+    <integer name="BUTTON_TOUCH_SWITCH_Y">920</integer>
     <integer name="BUTTON_TOUCH_HIDE_X">600</integer>
-    <integer name="BUTTON_TOUCH_HIDE_Y">875</integer>
+    <integer name="BUTTON_TOUCH_HIDE_Y">940</integer>
 </resources>

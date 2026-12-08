@@ -63,6 +63,7 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
   private float mScale = 1.0f;
   private int mOpacity = 100;
   private OverlayLayout mLayout;
+  private boolean mAttackOnTitanLayout = false;
 
   // last Time the screen was touched
   private long mlastTouchTime;
@@ -559,6 +560,91 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
   }
 
 
+  /**
+   * AOT-specific HUD built by the existing InputOverlay Canvas renderer.
+   * Only one control layer is created; the legacy bitmap HUD is not added on top.
+   */
+  private void addAttackOnTitanOverlayControls(LayoutBounds layoutBounds, OverlayLayout layout)
+  {
+    overlayButtons.add(initializeAttackOnTitanButton(getContext(),
+            ButtonType.BUTTON_TRIANGLE, ControlId.y, OVERLAY_MASK_BASIC,
+            "△", "ATTACK", false, 64, 64, layout, layoutBounds, mScale, mOpacity));
+    overlayButtons.add(initializeAttackOnTitanButton(getContext(),
+            ButtonType.BUTTON_SQUARE, ControlId.x, OVERLAY_MASK_BASIC,
+            "□", "SWING", false, 64, 64, layout, layoutBounds, mScale, mOpacity));
+    overlayButtons.add(initializeAttackOnTitanButton(getContext(),
+            ButtonType.BUTTON_CIRCLE, ControlId.b, OVERLAY_MASK_BASIC,
+            "○", "ACTION", false, 64, 64, layout, layoutBounds, mScale, mOpacity));
+    overlayButtons.add(initializeAttackOnTitanButton(getContext(),
+            ButtonType.BUTTON_CROSS, ControlId.a, OVERLAY_MASK_BASIC,
+            "×", "JUMP", false, 64, 64, layout, layoutBounds, mScale, mOpacity));
+
+    // L/R and their secondary functions occupy separate, non-overlapping chips.
+    overlayButtons.add(initializeAttackOnTitanButton(getContext(),
+            ButtonType.TRIGGER_L, ControlId.l1, OVERLAY_MASK_BASIC,
+            "L", "TARGET", true, 92, 44, layout, layoutBounds, mScale, mOpacity));
+    overlayButtons.add(initializeAttackOnTitanButton(getContext(),
+            ButtonType.TRIGGER_R, ControlId.r1, OVERLAY_MASK_BASIC,
+            "R", "MODE", true, 92, 44, layout, layoutBounds, mScale, mOpacity));
+    overlayButtons.add(initializeAttackOnTitanButton(getContext(),
+            ButtonType.TRIGGER_L2, ControlId.l2, OVERLAY_MASK_L2R2,
+            "L2", "MAP", true, 76, 42, layout, layoutBounds, mScale, mOpacity));
+    overlayButtons.add(initializeAttackOnTitanButton(getContext(),
+            ButtonType.TRIGGER_R2, ControlId.r2, OVERLAY_MASK_L2R2,
+            "R2", "SIGNAL", true, 76, 42, layout, layoutBounds, mScale, mOpacity));
+
+    overlayButtons.add(initializeAttackOnTitanButton(getContext(),
+            ButtonType.BUTTON_SELECT, ControlId.select, OVERLAY_MASK_BASIC,
+            "ITEM", "SELECT", true, 72, 40, layout, layoutBounds, mScale, mOpacity));
+    overlayButtons.add(initializeAttackOnTitanButton(getContext(),
+            ButtonType.BUTTON_START, ControlId.start, OVERLAY_MASK_BASIC,
+            "MENU", "PAUSE", true, 72, 40, layout, layoutBounds, mScale, mOpacity));
+
+    overlayDpads.add(initializeOverlayDpad(getContext(), R.drawable.dpad_idle,
+            R.drawable.dpad_up, R.drawable.dpad_up_left,
+            ButtonType.DPAD_UP, ControlId.dup, ControlId.ddown,
+            ControlId.dleft, ControlId.dright, layout, layoutBounds,
+            mScale * 0.78f, mOpacity));
+
+    overlayJoysticks.add(initializeOverlayJoystick(getContext(), R.drawable.joystick_range,
+            R.drawable.joystick, R.drawable.joystick_pressed,
+            ButtonType.STICK_LEFT, ControlId.axis_left_x, ControlId.axis_left_y,
+            layout, layoutBounds, mScale * 0.94f, mOpacity));
+    overlayJoysticks.add(initializeOverlayJoystick(getContext(), R.drawable.joystick_range,
+            R.drawable.joystick, R.drawable.joystick_pressed,
+            ButtonType.STICK_RIGHT, ControlId.axis_right_x, ControlId.axis_right_y,
+            layout, layoutBounds, mScale * 0.94f, mOpacity));
+  }
+
+  private static InputOverlayDrawableButton initializeAttackOnTitanButton(Context context,
+          int legacyId, int control, int role, String primaryLabel, String caption,
+          boolean shoulder, int widthDp, int heightDp, OverlayLayout layout,
+          LayoutBounds layoutBounds, float globalScale, int globalOpacity)
+  {
+    float density = context.getResources().getDisplayMetrics().density;
+    int width = Math.max(1, Math.round(widthDp * density * globalScale));
+    int height = Math.max(1, Math.round(heightDp * density * globalScale));
+    InputOverlayDrawableButton button = new InputOverlayDrawableButton(
+            width, height, legacyId, control, role, primaryLabel, caption, shoulder);
+
+    OverlayPosition position = layout.positionFor(legacyId);
+    if (position == null)
+      position = new OverlayPosition(0f, 0f);
+
+    // Clamp the visible/touchable rectangle to the real content bounds on any
+    // landscape aspect ratio, including narrow phones with large density.
+    int maxX = Math.max(0, layoutBounds.width - width);
+    int maxY = Math.max(0, layoutBounds.height - height);
+    int x = Math.max(0, Math.min(maxX,
+            Math.round(position.getNormalizedX() * layoutBounds.width)));
+    int y = Math.max(0, Math.min(maxY,
+            Math.round(position.getNormalizedY() * layoutBounds.height)));
+    button.setBounds(x, y, x + width, y + height);
+    button.setPosition(x, y);
+    button.setOpacity(Math.round(globalOpacity * 0.01f * 255.0f));
+    return button;
+  }
+
   private void addVitaOverlayControls(LayoutBounds layoutBounds, OverlayLayout layout)
   {
       overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_cross,
@@ -645,7 +731,10 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
     overlayJoysticks.clear();
 
     LayoutBounds layoutBounds = resolveLayoutBounds();
-    addVitaOverlayControls(layoutBounds, mLayout);
+    if (mAttackOnTitanLayout)
+      addAttackOnTitanOverlayControls(layoutBounds, mLayout);
+    else
+      addVitaOverlayControls(layoutBounds, mLayout);
 
     invalidate();
   }
@@ -917,9 +1006,25 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
 
   public void refreshOverlayScope(String scopeId)
   {
+    boolean attackOnTitan = isAttackOnTitanScope(scopeId);
+    boolean themeChanged = attackOnTitan != mAttackOnTitanLayout;
+    mAttackOnTitanLayout = attackOnTitan;
+    setAutoHideEnabled(!attackOnTitan);
+
     boolean allowGameOverride = OverlayStore.hasGameOverride(getContext(), scopeId);
     OverlayState state = OverlayStore.resolveState(getContext(), scopeId, allowGameOverride);
     applyResolvedState(state, true);
+    if (themeChanged)
+      refreshControls();
+  }
+
+  private static boolean isAttackOnTitanScope(String scopeId)
+  {
+    if (scopeId == null)
+      return false;
+    String id = scopeId.trim().toUpperCase(java.util.Locale.ROOT);
+    return id.equals("PCSE00812") || id.equals("PCSB00898")
+            || id.equals("PCSG00762") || id.equals("PCSH00257");
   }
 
   public void rebindController()
