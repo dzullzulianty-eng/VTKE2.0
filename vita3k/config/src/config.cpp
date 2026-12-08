@@ -331,7 +331,12 @@ ExitCode serialize_config(Config &cfg, const fs::path &output_path) {
     const auto output = check_path(output_path);
     if (output.empty())
         return InvalidApplicationPath;
-    fs::create_directories(output.parent_path());
+    std::error_code directory_error;
+    fs::create_directories(output.parent_path(), directory_error);
+    if (directory_error) {
+        LOG_ERROR("Failed to create config directory {}: {}", output.parent_path(), directory_error.message());
+        return InvalidApplicationPath;
+    }
 
     auto out_node = get(cfg);
 
@@ -346,7 +351,17 @@ ExitCode serialize_config(Config &cfg, const fs::path &output_path) {
     }
 
     fo << emitter.c_str();
+    fo.flush();
+    if (!fo) {
+        LOG_ERROR("Failed to write emulator config file {}", output);
+        return InvalidApplicationPath;
+    }
+
     fo.close();
+    if (!fo) {
+        LOG_ERROR("Failed to close emulator config file {}", output);
+        return InvalidApplicationPath;
+    }
 
     return Success;
 }
