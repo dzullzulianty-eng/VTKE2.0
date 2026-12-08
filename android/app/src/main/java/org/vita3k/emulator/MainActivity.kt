@@ -42,6 +42,9 @@ class MainActivity : AppCompatActivity() {
     // Remains true while Emulator is on top of MainActivity. A foreground
     // transition while gameplay is already open must not trigger a second launch.
     private var emulatorLaunchPending = false
+    // Snapshot the reason for leaving MainActivity before ActivityResult callbacks
+    // run on return. This prevents callback ordering from causing a duplicate launch.
+    private var restartShouldAutoLaunch = false
 
     private var pendingFolderCallback: ((String?) -> Unit)? = null
     private var pendingFileCallback: ((String?) -> Unit)? = null
@@ -186,11 +189,17 @@ class MainActivity : AppCompatActivity() {
         ensureStorageAccess()
     }
 
+    override fun onStop() {
+        restartShouldAutoLaunch = shouldResetStartupAutoLaunchOnForeground()
+        super.onStop()
+    }
+
     override fun onRestart() {
         super.onRestart()
-        if (shouldResetStartupAutoLaunchOnForeground()) {
+        if (restartShouldAutoLaunch) {
             startupLaunchSession++
         }
+        restartShouldAutoLaunch = false
     }
 
     override fun onResume() {
