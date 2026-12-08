@@ -44,6 +44,7 @@ object AndroidDiagnostics {
     private const val KEY_OPEN_SESSION_STARTED_ELAPSED = "open_game_session_started_elapsed"
     private const val KEY_LAST_SAMPLE_CPU_MS = "last_sample_cpu_ms"
     private const val KEY_LAST_SAMPLE_ELAPSED_MS = "last_sample_elapsed_ms"
+    private const val KEY_TOTAL_GAME_SESSION_COUNT = "total_game_session_count"
     private const val DIAGNOSTICS_PREFS = "vita3k_diagnostics"
     private const val KEY_LAST_ACTIVE_GAME_ID = "last_active_game_id"
     private val ioLock = Any()
@@ -202,6 +203,7 @@ object AndroidDiagnostics {
                 .putString(KEY_OPEN_SESSION_TITLE, title)
                 .putLong(KEY_OPEN_SESSION_STARTED_WALL, nowWall)
                 .putLong(KEY_OPEN_SESSION_STARTED_ELAPSED, nowElapsed)
+                .putInt(KEY_TOTAL_GAME_SESSION_COUNT, prefs.getInt(KEY_TOTAL_GAME_SESSION_COUNT, 0) + 1)
                 .remove(KEY_LAST_SAMPLE_CPU_MS)
                 .remove(KEY_LAST_SAMPLE_ELAPSED_MS)
                 .apply()
@@ -349,10 +351,16 @@ object AndroidDiagnostics {
         if (tail.isBlank()) {
             return "No game sessions have been recorded yet. Start the game to begin automatic local logging."
         }
-        val lines = tail.lineSequence().filter { it.isNotBlank() }.toList()
-        val sessionCount = lines.count { it.contains("SESSION_START ") }
-        val latest = lines.takeLast(4).joinToString("\n")
-        return "Recorded sessions: $sessionCount\nLatest activity:\n$latest"
+        val prefs = app.getSharedPreferences(DIAGNOSTICS_PREFS, Context.MODE_PRIVATE)
+        val sessionCount = prefs.getInt(KEY_TOTAL_GAME_SESSION_COUNT, 0)
+        val activeGameId = prefs.getString(KEY_OPEN_SESSION_ID, "").orEmpty()
+        val currentSession = if (activeGameId.isBlank()) {
+            "Current session: none"
+        } else {
+            "Current session: $activeGameId (running)"
+        }
+        val latest = tail.lineSequence().filter { it.isNotBlank() }.toList().takeLast(4).joinToString("\n")
+        return "Recorded sessions: $sessionCount\n$currentSession\nLatest activity:\n$latest"
     }
 
     private fun recoverInterruptedGameSession(context: Context) {
