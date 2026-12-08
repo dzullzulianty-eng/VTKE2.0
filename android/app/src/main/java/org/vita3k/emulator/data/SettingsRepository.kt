@@ -61,9 +61,36 @@ internal object SettingsRepository {
     }
 
     suspend fun save(routeTitleId: String?, effectiveTitleId: String?, config: EmulatorConfig): SettingsSaveResult {
-        val restartRequiredSettings = RestartRequiredSetting.fromNative(NativeLib.saveSettings(effectiveTitleId, config))
+        check(NativeLib.isInitialized()) {
+            "The emulator core is not initialized; settings were not saved."
+        }
+
+        val restartRequiredSettings = RestartRequiredSetting.fromNative(
+            NativeLib.saveSettings(effectiveTitleId, config)
+        )
+        val hasCustomConfig = routeTitleId != null && NativeLib.hasCustomConfig(routeTitleId)
+
+        // JNI reports restart requirements, not a save-success boolean. For a
+        // per-game profile, verify that the file exists and that the native
+        // loader can read back the exact configuration before treating Save as
+        // successful. This prevents the UI from silently marking unsaved values
+        // as clean when the native write did not create/update the game profile.
+        if (effectiveTitleId != null) {
+            check(hasCustomConfig) {
+                "Vita3K did not create the per-game settings file."
+            }
+            val persistedConfig = requireNotNull(NativeLib.getCustomConfig(effectiveTitleId)) {
+                "Vita3K could not reload the saved per-game settings."
+            }
+            check(persistedConfig == config) {
+                "The saved per-game settings do not match the values you selected."
+            }
+        } else if (routeTitleId != null) {
+            error("The per-game settings save was not assigned to a game profile.")
+        }
+
         return SettingsSaveResult(
-            hasCustomConfig = routeTitleId != null && NativeLib.hasCustomConfig(routeTitleId),
+            hasCustomConfig = hasCustomConfig,
             restartRequiredSettings = restartRequiredSettings
         )
     }
@@ -77,7 +104,15 @@ internal object SettingsRepository {
     }
 
     suspend fun deleteCustomConfig(titleId: String): DeleteCustomConfigResult {
-        val restartRequiredSettings = RestartRequiredSetting.fromNative(NativeLib.deleteCustomConfig(titleId))
+        check(NativeLib.isInitialized()) {
+            "The emulator core is not initialized; the game profile was not deleted."
+        }
+        val restartRequiredSettings = RestartRequiredSetting.fromNative(
+            NativeLib.deleteCustomConfig(titleId)
+        )
+        check(!NativeLib.hasCustomConfig(titleId)) {
+            "Vita3K could not delete the per-game settings file."
+        }
         return DeleteCustomConfigResult(
             snapshot = buildSnapshot(requireConfig(NativeLib.getGlobalConfig()), hasCustomConfig = false),
             restartRequiredSettings = restartRequiredSettings
