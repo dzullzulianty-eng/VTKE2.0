@@ -9,8 +9,8 @@ def signingKeyAlias = System.getenv("SIGNING_KEY_ALIAS")
 def signingKeyPassword = System.getenv("SIGNING_KEY_PASSWORD")
 def hasCiSigning = signingStorePath && signingStorePassword && signingKeyAlias && signingKeyPassword
 
-// The private bootstrap downloads firmware from official PlayStation update servers
-// on first launch. No proprietary PUP binaries are stored in this public repository or APK.
+// The default private bootstrap downloads firmware on first launch.
+// Personal PUP assets are embedded only when embedPrivateFirmware=true is set for a local build.
 def privateFirmwareBundleEnabled = providers.gradleProperty("privateFirmwareBundle")
     .map { it.toBoolean() }
     .getOrElse(false)
