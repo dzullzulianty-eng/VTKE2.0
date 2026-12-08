@@ -122,18 +122,13 @@ fun AppsListScreen(
         val focusedGame = remember(apps) {
             apps.firstOrNull { AttackOnTitanGame.matches(it.titleId) }
         }
-        val missingFirmwareLabelResIds = firmwareInstallState.components.missingRequiredComponentsInOrder
-            .map(::firmwareComponentLabelRes)
         AttackOnTitanDashboard(
             initialized = initialized,
             loading = loading,
             app = focusedGame,
             firmwareInstallState = firmwareInstallState,
-            missingFirmwareLabelResIds = missingFirmwareLabelResIds,
             onLaunch = onAppSelected,
-            onImportGameZip = onImportAttackOnTitanZip,
-            onOpenGameSettings = onOpenCustomConfig,
-            onInstallFirmware = onInstallFirmware
+            onImportGameZip = onImportAttackOnTitanZip
         )
         return
     }
