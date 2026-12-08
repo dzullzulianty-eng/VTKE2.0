@@ -1,33 +1,59 @@
-# Private automatic firmware setup
+# Personal firmware APK bundling
 
-This build option enables a first-launch firmware bootstrap for a personal Android
-installation. The APK does **not** contain proprietary PUP binaries and this public
-repository does not store them.
+This directory is the **local-only input folder** for a personal-use APK build.
+The PUP binaries are proprietary firmware files. Do not commit them, upload them
+to this public repository, or publish an APK that contains them.
 
-Build with:
+## Required local files
 
-    cd android
-    bash ./gradlew :app:assembleRelease -PprivateFirmwareBundle=true
+Place the verified files in this directory using these exact filenames:
 
-On first launch, the Android foreground service downloads the three PS Vita PUP
-packages from the official PlayStation update endpoints used by the Vita3K setup
-flow. It verifies exact file sizes, pinned SHA-256 digests, the SCEUF header, and
-PUP record-table bounds before passing each package to Vita3K's existing native
-installer. It then verifies pd0, vs0, and sa0 through the native firmware-state
-mask. A progress notification and in-app progress UI are shown during download
-and installation.
+| File | Expected size (bytes) |
+|---|---:|
+| `PSVUPDAT.PUP` | 133,834,240 |
+| `PSP2UPDAT_FONT.PUP` | 56,768,512 |
+| `PSP2UPDAT_PREINST.PUP` | 128,798,720 |
 
-The packages are downloaded one at a time into the app-private persistent
-`files/private-firmware` directory. Verified PUP files are retained after install
-attempts and reused on later retries when their exact size and SHA-256 still match.
-They are not deleted automatically. On later launches, installed components are
-detected using Vita3K's native state mask; no PUP picker or setup wizard is shown.
+Gradle verifies each file's exact size and pinned SHA-256 before copying it into
+the APK assets. A missing or mismatched file stops the build. The source PUP is
+never renamed, rewritten, or deleted by the build task.
 
-The download endpoints use HTTP because the legacy Sony update CDN does not
-present a hostname-valid TLS certificate for these hostnames. To protect integrity,
-the APK allows cleartext only for the two exact Sony CDN hosts and requires pinned
-SHA-256 hashes for each PUP before native installation. If Sony changes the files,
-the integrity check fails safely rather than installing unverified bytes.
+## Build a personal APK with embedded PUP assets
 
-This is a personal-use firmware bootstrap. Do not package, mirror, or upload Sony
-firmware binaries to the public repository or public release assets.
+From the repository's `android` directory:
+
+```bash
+./gradlew :app:assembleRelease \
+  -PprivateFirmwareBundle=true \
+  -PembedPrivateFirmware=true
+```
+
+To use a different local folder without moving the original PUP files:
+
+```bash
+./gradlew :app:assembleRelease \
+  -PprivateFirmwareBundle=true \
+  -PembedPrivateFirmware=true \
+  -PprivateFirmwareDir=/absolute/path/to/your/private/pups
+```
+
+The resulting APK contains all three PUP assets. On first firmware setup, the
+Android installer verifies each embedded asset again, copies it into the
+app-private `files/private-firmware` folder, then passes the copy to Vita3K's
+native installer. Existing PUPs are reused when verified. Existing files are
+preserved, and PUPs are not automatically deleted after installation.
+
+The three source files total about 305 MiB. The installed APK plus its persistent
+private copies need substantial free storage; allow at least 700 MiB before
+building/installing, in addition to the space required for the installed Vita
+firmware and game data.
+
+## GitHub Actions and repository privacy
+
+The current GitHub repository is public. Its hosted workflow cannot read files
+from a phone's `/sdcard/Download` directory, and GitHub Actions artifacts from a
+public repository are not a safe place to distribute proprietary firmware.
+The normal public workflow therefore remains a non-embedded build. Run the
+embedded build locally from a private working copy with PUP files you are
+authorized to use. The root `.gitignore` excludes PUP files in this directory
+to prevent accidental commits.
