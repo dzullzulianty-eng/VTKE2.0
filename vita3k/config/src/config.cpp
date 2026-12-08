@@ -334,7 +334,7 @@ ExitCode serialize_config(Config &cfg, const fs::path &output_path) {
     std::error_code directory_error;
     fs::create_directories(output.parent_path(), directory_error);
     if (directory_error) {
-        LOG_ERROR("Failed to create config directory {}: {}", output.parent_path(), directory_error.message());
+        LOG_ERROR("Failed to create config directory: {}", directory_error.message());
         return InvalidApplicationPath;
     }
 
@@ -353,13 +353,13 @@ ExitCode serialize_config(Config &cfg, const fs::path &output_path) {
     fo << emitter.c_str();
     fo.flush();
     if (!fo) {
-        LOG_ERROR("Failed to write emulator config file {}", output);
+        LOG_ERROR("Failed to write emulator config file");
         return InvalidApplicationPath;
     }
 
     fo.close();
     if (!fo) {
-        LOG_ERROR("Failed to close emulator config file {}", output);
+        LOG_ERROR("Failed to close emulator config file");
         return InvalidApplicationPath;
     }
 
