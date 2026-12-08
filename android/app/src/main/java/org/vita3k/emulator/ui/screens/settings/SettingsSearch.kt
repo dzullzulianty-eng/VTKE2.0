@@ -72,6 +72,9 @@ internal fun rememberSettingsSearchEntries(
         } else {
             add(entry(SettingsCategory.Gpu, R.string.settings_gpu_vsync, R.string.settings_gpu_vsync_desc))
         }
+        if (isVulkan) {
+            add(entry(SettingsCategory.Gpu, R.string.settings_gpu_output_resolution, R.string.settings_gpu_output_resolution_desc, keywords = "native 544p performance 400p internal base height"))
+        }
         add(entry(SettingsCategory.Gpu, R.string.settings_gpu_screen_filter, R.string.settings_gpu_screen_filter_desc))
         add(entry(SettingsCategory.Gpu, R.string.settings_gpu_resolution, R.string.settings_gpu_resolution_desc))
         add(entry(SettingsCategory.Gpu, R.string.settings_gpu_anisotropic, R.string.settings_gpu_anisotropic_desc))
