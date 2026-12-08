@@ -25,6 +25,7 @@
 #include <pugixml.hpp>
 
 #include <algorithm>
+#include <system_error>
 
 namespace config {
 
@@ -258,7 +259,12 @@ bool save_custom_config(const Config::CurrentConfig &cc, const fs::path &config_
         return false;
 
     const auto dir = config_path / "config";
-    fs::create_directories(dir);
+    std::error_code directory_error;
+    fs::create_directories(dir, directory_error);
+    if (directory_error) {
+        LOG_ERROR("Failed to create custom config directory {}: {}", dir, directory_error.message());
+        return false;
+    }
 
     pugi::xml_document doc;
     auto decl = doc.append_child(pugi::node_declaration);
@@ -405,13 +411,15 @@ void copy_current_config_to_global(Config &cfg) {
     copy_current_to_global(cfg, cfg.current_config);
 }
 
-void save_current_config(Config &cfg, const fs::path &config_path, const std::string &app_path, bool create_custom_if_missing) {
+bool save_current_config(Config &cfg, const fs::path &config_path, const std::string &app_path, bool create_custom_if_missing) {
     if (!app_path.empty() && (create_custom_if_missing || has_custom_config(config_path, app_path))) {
-        save_custom_config(cfg.current_config, config_path, app_path);
+        if (!save_custom_config(cfg.current_config, config_path, app_path))
+            return false;
     } else {
         copy_current_config_to_global(cfg);
     }
-    serialize_config(cfg, config_path);
+
+    return serialize_config(cfg, config_path) == Success;
 }
 
 std::vector<std::pair<std::string, bool>> get_modules_list(
