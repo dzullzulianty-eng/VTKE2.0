@@ -18,6 +18,7 @@ internal object HelioG88PerformanceProfiles {
      */
     fun applyStableVulkan(config: EmulatorConfig) {
         with(config) {
+            modulesMode = 0
             cpuOpt = true
             backendRenderer = "Vulkan"
             customDriverName = ""
