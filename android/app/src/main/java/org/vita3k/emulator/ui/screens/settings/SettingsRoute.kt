@@ -443,8 +443,9 @@ fun SettingsRoute(
             confirmButton = {
                 TextButton(onClick = {
                     showResetDefaultsDialog = false
-                    viewModel.resetToDefaults()
-                    overlayState = OverlayStore.defaultState(context)
+                    viewModel.resetToDefaults {
+                        overlayState = OverlayStore.defaultState(context)
+                    }
                 }) {
                     Text(stringResource(R.string.settings_reset_defaults))
                 }
