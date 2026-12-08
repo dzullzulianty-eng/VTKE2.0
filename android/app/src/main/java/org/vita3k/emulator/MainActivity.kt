@@ -25,10 +25,15 @@ class MainActivity : AppCompatActivity() {
     private val emulatorLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) {
+        emulatorLaunchPending = false
         if (appsListViewModel.initialized) {
             appsListViewModel.reloadAppsList()
         }
     }
+
+    // Remains true while Emulator is on top of MainActivity. A foreground
+    // transition while gameplay is already open must not trigger a second launch.
+    private var emulatorLaunchPending = false
 
     private var pendingFolderCallback: ((String?) -> Unit)? = null
     private var pendingFileCallback: ((String?) -> Unit)? = null
@@ -193,7 +198,26 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun launchApp(titleId: String, appTitle: String) {
-        emulatorLauncher.launch(Emulator.createLaunchIntent(this, titleId, appTitle))
+        emulatorLaunchPending = true
+        try {
+            emulatorLauncher.launch(Emulator.createLaunchIntent(this, titleId, appTitle))
+        } catch (error: Exception) {
+            emulatorLaunchPending = false
+            throw error
+        }
+    }
+
+    /**
+     * Returns true only when MainActivity is genuinely being brought back for
+     * normal app use. Do not reset the automatic game-launch gate when returning
+     * from Emulator or from Android's file/folder/permission pickers.
+     */
+    fun shouldResetStartupAutoLaunchOnForeground(): Boolean {
+        return !emulatorLaunchPending &&
+            pendingFolderCallback == null &&
+            pendingFileCallback == null &&
+            pendingArchiveFolderCallback == null &&
+            pendingStorageAction == null
     }
 
     private fun createAppShortcut(app: AppInfo) {
