@@ -7,6 +7,8 @@
     <string name="private_firmware_preparing">Connecting to official PlayStation servers…</string>
     <string name="private_firmware_bundle_not_enabled">Automatic firmware setup is not enabled in this APK.</string>
     <string name="private_firmware_core_not_initialized">The Vita3K native core is not ready. Retry initialization before installing firmware.</string>
+    <string name="private_firmware_storage_low">Not enough free internal storage to safely continue. At least %1$d MiB is still needed; %2$d MiB is currently available. Free space and retry. Verified download blocks will be reused.</string>
+    <string name="install_service_timeout">Android stopped this background task after its allowed runtime. Reopen the app and retry; verified firmware download blocks remain saved and will be reused.</string>
     <string name="private_firmware_name_preinstall">Pre-installed system-data package</string>
     <string name="private_firmware_name_main">Main PS Vita firmware</string>
     <string name="private_firmware_name_font">PS Vita font package</string>
@@ -25,7 +27,7 @@
     <string name="private_firmware_required_complete">Main PS Vita firmware and font package are installed and verified. The pre-installed data package is optional.</string>
 
     <string name="startup_firmware_title">Menyiapkan sistem PS Vita</string>
-    <string name="startup_firmware_body">Firmware resmi sedang diunduh dan dipasang untuk persiapan pertama. Aplikasi akan membuka dashboard impor setelah pemeriksaan selesai.</string>
+    <string name="startup_firmware_body">Firmware resmi sedang diunduh dan dipasang untuk persiapan pertama. Pengunduhan tidak memakai GPU; Vulkan hanya diperlukan saat menjalankan game. Dashboard impor akan terbuka setelah pemeriksaan selesai.</string>
     <string name="startup_firmware_failed_title">Firmware belum berhasil disiapkan</string>
     <string name="startup_firmware_failed_body">Koneksi terputus atau pemasangan firmware mengalami kendala. Data yang sudah terunduh tetap disimpan. Periksa koneksi internet lalu tekan Coba lagi; unduhan akan dilanjutkan dari bagian terakhir yang tersimpan. Jika perlu, kamu juga dapat melanjutkan ke dashboard untuk memasang PUP secara manual.</string>
     <string name="startup_firmware_retry">Coba lagi</string>
