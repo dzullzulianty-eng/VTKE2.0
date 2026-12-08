@@ -712,7 +712,7 @@ class InstallForegroundService : Service() {
             asset.expectedSha256.lowercase(),
             offset.toString()
         ).joinToString("\n")
-        val contents = payload + "\n" + sha256Text(payload) + "\n"
+        val contents = payload + "\n" + sha256Text(payload)
 
         if (checkpointTemp.exists() && !checkpointTemp.delete()) {
             throw IOException("Could not clear an incomplete firmware checkpoint write.")
