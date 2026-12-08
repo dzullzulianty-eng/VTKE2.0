@@ -3,8 +3,14 @@ package org.vita3k.emulator
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
+import android.os.BatteryManager
+import android.os.Debug
 import android.os.Process
+import android.os.PowerManager
+import android.os.SystemClock
 import android.util.Base64
 import android.util.Log
 import org.vita3k.emulator.data.AppStorage
@@ -30,6 +36,14 @@ object AndroidDiagnostics {
     private const val MAX_NATIVE_TAIL_BYTES = 180 * 1024
     private const val MAX_CRASH_TAIL_BYTES = 64 * 1024
     private const val MAX_NATIVE_TOMBSTONE_BYTES = 48 * 1024
+    private const val MAX_GAME_SESSION_LOG_BYTES = 1024 * 1024L
+    private const val MAX_GAME_SESSION_TAIL_BYTES = 96 * 1024
+    private const val KEY_OPEN_SESSION_ID = "open_game_session_id"
+    private const val KEY_OPEN_SESSION_TITLE = "open_game_session_title"
+    private const val KEY_OPEN_SESSION_STARTED_WALL = "open_game_session_started_wall"
+    private const val KEY_OPEN_SESSION_STARTED_ELAPSED = "open_game_session_started_elapsed"
+    private const val KEY_LAST_SAMPLE_CPU_MS = "last_sample_cpu_ms"
+    private const val KEY_LAST_SAMPLE_ELAPSED_MS = "last_sample_elapsed_ms"
     private const val DIAGNOSTICS_PREFS = "vita3k_diagnostics"
     private const val KEY_LAST_ACTIVE_GAME_ID = "last_active_game_id"
     private val ioLock = Any()
@@ -68,6 +82,7 @@ object AndroidDiagnostics {
         record("PROCESS_START android=" + Build.VERSION.RELEASE +
             " api=" + Build.VERSION.SDK_INT +
             " device=" + Build.MANUFACTURER + " " + Build.MODEL)
+        recoverInterruptedGameSession(app)
     }
 
     @JvmStatic
@@ -132,6 +147,10 @@ object AndroidDiagnostics {
             appendLine(readTail(File(diagnosticsDirectory(app), "frontend-events.log"), MAX_EVENT_TAIL_BYTES)
                 .ifBlank { "No frontend event log is available." })
             appendLine()
+            appendLine("===== Automatic game-session log =====")
+            appendLine(readTail(File(diagnosticsDirectory(app), "game-sessions.log"), MAX_GAME_SESSION_TAIL_BYTES)
+                .ifBlank { "No automatic game-session log is available yet. Launch a game to begin recording." })
+            appendLine()
             appendLine("===== Vita3K native log (vita3k.log) =====")
             appendLine(readTail(nativeLog, MAX_NATIVE_TAIL_BYTES)
                 .ifBlank { "vita3k.log is not available at: " + nativeLog.absolutePath })
@@ -141,7 +160,254 @@ object AndroidDiagnostics {
             appendLine()
             appendLine("Note: Native tombstone protobuf is supplied by Android when available (Android 12+). The OS may return no trace or overwrite older traces.")
         }
-        return report.takeLast(MAX_NATIVE_TAIL_BYTES + MAX_EVENT_TAIL_BYTES + MAX_CRASH_TAIL_BYTES + 96 * 1024)
+        return report.takeLast(
+            MAX_NATIVE_TAIL_BYTES + MAX_EVENT_TAIL_BYTES + MAX_CRASH_TAIL_BYTES +
+                MAX_GAME_SESSION_TAIL_BYTES + 160 * 1024
+        )
+    }
+
+    /**
+     * Starts a persistent local record for one emulator run. An unclosed
+     * previous session is kept as an interrupted session so crashes and
+     * process kills remain visible in the next diagnostic report.
+     */
+    @JvmStatic
+    fun startGameSession(context: Context, gameId: String?, gameTitle: String?) {
+        val normalizedId = safeSessionField(gameId.orEmpty())
+        if (normalizedId.isBlank()) return
+
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(DIAGNOSTICS_PREFS, Context.MODE_PRIVATE)
+        synchronized(ioLock) {
+            val previousId = prefs.getString(KEY_OPEN_SESSION_ID, "").orEmpty()
+            if (previousId.isNotBlank()) {
+                val previousElapsed = prefs.getLong(KEY_OPEN_SESSION_STARTED_ELAPSED, 0L)
+                val durationSeconds = if (previousElapsed > 0L) {
+                    ((SystemClock.elapsedRealtime() - previousElapsed).coerceAtLeast(0L) / 1000L)
+                } else {
+                    -1L
+                }
+                appendGameSessionLineLocked(
+                    app,
+                    "SESSION_INTERRUPTED time=${timestamp()} gameId=${safeSessionField(previousId)} " +
+                        "reason=replaced_before_close durationSec=$durationSeconds"
+                )
+            }
+
+            val nowWall = System.currentTimeMillis()
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val title = safeSessionField(gameTitle.orEmpty()).ifBlank { "unknown" }
+            prefs.edit()
+                .putString(KEY_OPEN_SESSION_ID, normalizedId)
+                .putString(KEY_OPEN_SESSION_TITLE, title)
+                .putLong(KEY_OPEN_SESSION_STARTED_WALL, nowWall)
+                .putLong(KEY_OPEN_SESSION_STARTED_ELAPSED, nowElapsed)
+                .remove(KEY_LAST_SAMPLE_CPU_MS)
+                .remove(KEY_LAST_SAMPLE_ELAPSED_MS)
+                .apply()
+
+            appendGameSessionLineLocked(
+                app,
+                "SESSION_START time=${timestamp()} gameId=$normalizedId title=$title " +
+                    "android=${Build.VERSION.RELEASE} api=${Build.VERSION.SDK_INT} " +
+                    "device=${safeSessionField(Build.MANUFACTURER + "_" + Build.MODEL)} " +
+                    "hardware=${safeSessionField(Build.HARDWARE)} " +
+                    "abis=${safeSessionField(Build.SUPPORTED_ABIS.joinToString(","))}"
+            )
+        }
+        setActiveGameId(normalizedId)
+        record("GAME_SESSION_START titleId=$normalizedId")
+    }
+
+    @JvmStatic
+    fun endGameSession(context: Context, reason: String) {
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(DIAGNOSTICS_PREFS, Context.MODE_PRIVATE)
+        var endedId = ""
+        var durationSeconds = -1L
+        synchronized(ioLock) {
+            endedId = prefs.getString(KEY_OPEN_SESSION_ID, "").orEmpty()
+            if (endedId.isBlank()) return
+            val startedElapsed = prefs.getLong(KEY_OPEN_SESSION_STARTED_ELAPSED, 0L)
+            if (startedElapsed > 0L) {
+                durationSeconds = (SystemClock.elapsedRealtime() - startedElapsed).coerceAtLeast(0L) / 1000L
+            }
+            appendGameSessionLineLocked(
+                app,
+                "SESSION_END time=${timestamp()} gameId=${safeSessionField(endedId)} " +
+                    "reason=${safeSessionField(reason)} durationSec=$durationSeconds"
+            )
+            prefs.edit()
+                .remove(KEY_OPEN_SESSION_ID)
+                .remove(KEY_OPEN_SESSION_TITLE)
+                .remove(KEY_OPEN_SESSION_STARTED_WALL)
+                .remove(KEY_OPEN_SESSION_STARTED_ELAPSED)
+                .remove(KEY_LAST_SAMPLE_CPU_MS)
+                .remove(KEY_LAST_SAMPLE_ELAPSED_MS)
+                .apply()
+        }
+        record("GAME_SESSION_END titleId=${safeSessionField(endedId)} reason=${safeSessionField(reason)} durationSec=$durationSeconds")
+    }
+
+    /**
+     * Records system pressure at a low frequency while the game is foregrounded.
+     * This deliberately avoids per-frame work and does not change game timing.
+     */
+    @JvmStatic
+    fun recordGameSessionSample(context: Context) {
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(DIAGNOSTICS_PREFS, Context.MODE_PRIVATE)
+        synchronized(ioLock) {
+            val gameId = prefs.getString(KEY_OPEN_SESSION_ID, "").orEmpty()
+            if (gameId.isBlank()) return
+
+            val nowElapsed = SystemClock.elapsedRealtime()
+            val cpuNow = Process.getElapsedCpuTime()
+            val previousElapsed = prefs.getLong(KEY_LAST_SAMPLE_ELAPSED_MS, 0L)
+            val previousCpu = prefs.getLong(KEY_LAST_SAMPLE_CPU_MS, 0L)
+            val cpuPercent = if (previousElapsed > 0L && previousCpu >= 0L && nowElapsed > previousElapsed) {
+                val wallDelta = (nowElapsed - previousElapsed).toDouble()
+                val cpuDelta = (cpuNow - previousCpu).coerceAtLeast(0L).toDouble()
+                (cpuDelta / (wallDelta * Runtime.getRuntime().availableProcessors().coerceAtLeast(1)) * 100.0)
+                    .coerceIn(0.0, 100.0)
+            } else {
+                null
+            }
+
+            val activityManager = app.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val memoryInfo = ActivityManager.MemoryInfo()
+            if (activityManager != null) activityManager.getMemoryInfo(memoryInfo)
+            val debugMemoryInfo = Debug.MemoryInfo()
+            Debug.getMemoryInfo(debugMemoryInfo)
+
+            val runtime = Runtime.getRuntime()
+            val javaHeapUsedMiB = (runtime.totalMemory() - runtime.freeMemory()).toDouble() / (1024.0 * 1024.0)
+            val appPssMiB = debugMemoryInfo.totalPss.toDouble() / 1024.0
+            val nativeHeapMiB = Debug.getNativeHeapAllocatedSize().toDouble() / (1024.0 * 1024.0)
+            val availableRamMiB = memoryInfo.availMem.toDouble() / (1024.0 * 1024.0)
+            val totalRamMiB = memoryInfo.totalMem.toDouble() / (1024.0 * 1024.0)
+            val thresholdMiB = memoryInfo.threshold.toDouble() / (1024.0 * 1024.0)
+
+            val powerManager = app.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && powerManager != null) {
+                runCatching { thermalStatusName(powerManager.currentThermalStatus) }.getOrDefault("unavailable")
+            } else {
+                "unsupported"
+            }
+
+            val batteryTemperatureC = runCatching {
+                app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                    ?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)
+                    ?.takeIf { it > 0 }
+                    ?.div(10.0)
+            }.getOrNull()
+
+            val cpuText = cpuPercent?.let { String.format(Locale.US, "%.1f", it) } ?: "warming_up"
+            val batteryText = batteryTemperatureC?.let { String.format(Locale.US, "%.1f", it) } ?: "unavailable"
+            val line = buildString {
+                append("SAMPLE time=").append(timestamp())
+                append(" gameId=").append(safeSessionField(gameId))
+                append(" processCpuPercent=").append(cpuText)
+                append(" appPssMiB=").append(String.format(Locale.US, "%.1f", appPssMiB))
+                append(" nativeHeapMiB=").append(String.format(Locale.US, "%.1f", nativeHeapMiB))
+                append(" javaHeapUsedMiB=").append(String.format(Locale.US, "%.1f", javaHeapUsedMiB))
+                append(" availableRamMiB=").append(String.format(Locale.US, "%.1f", availableRamMiB))
+                append(" totalRamMiB=").append(String.format(Locale.US, "%.1f", totalRamMiB))
+                append(" lowMemory=").append(memoryInfo.lowMemory)
+                append(" lowMemoryThresholdMiB=").append(String.format(Locale.US, "%.1f", thresholdMiB))
+                append(" thermal=").append(thermalStatus)
+                append(" batteryTempC=").append(batteryText)
+            }
+            appendGameSessionLineLocked(app, line)
+            prefs.edit()
+                .putLong(KEY_LAST_SAMPLE_CPU_MS, cpuNow)
+                .putLong(KEY_LAST_SAMPLE_ELAPSED_MS, nowElapsed)
+                .apply()
+        }
+    }
+
+    @JvmStatic
+    fun recordGameSessionLifecycle(context: Context, event: String) {
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(DIAGNOSTICS_PREFS, Context.MODE_PRIVATE)
+        synchronized(ioLock) {
+            val gameId = prefs.getString(KEY_OPEN_SESSION_ID, "").orEmpty()
+            if (gameId.isBlank()) return
+            appendGameSessionLineLocked(
+                app,
+                "LIFECYCLE time=${timestamp()} gameId=${safeSessionField(gameId)} event=${safeSessionField(event)}"
+            )
+        }
+    }
+
+    @JvmStatic
+    fun getGameSessionSummary(context: Context): String {
+        val app = context.applicationContext
+        val tail = synchronized(ioLock) {
+            readTail(File(diagnosticsDirectory(app), "game-sessions.log"), 8 * 1024)
+        }
+        if (tail.isBlank()) {
+            return "No game sessions have been recorded yet. Start the game to begin automatic local logging."
+        }
+        val lines = tail.lineSequence().filter { it.isNotBlank() }.toList()
+        val sessionCount = lines.count { it.contains("SESSION_START ") }
+        val latest = lines.takeLast(4).joinToString("\n")
+        return "Recorded sessions: $sessionCount\nLatest activity:\n$latest"
+    }
+
+    private fun recoverInterruptedGameSession(context: Context) {
+        val prefs = context.getSharedPreferences(DIAGNOSTICS_PREFS, Context.MODE_PRIVATE)
+        val gameId = prefs.getString(KEY_OPEN_SESSION_ID, "").orEmpty()
+        if (gameId.isBlank()) return
+        val startedElapsed = prefs.getLong(KEY_OPEN_SESSION_STARTED_ELAPSED, 0L)
+        val durationSeconds = if (startedElapsed > 0L) {
+            (SystemClock.elapsedRealtime() - startedElapsed).coerceAtLeast(0L) / 1000L
+        } else {
+            -1L
+        }
+        synchronized(ioLock) {
+            appendGameSessionLineLocked(
+                context,
+                "SESSION_INTERRUPTED time=${timestamp()} gameId=${safeSessionField(gameId)} " +
+                    "reason=process_restarted durationSec=$durationSeconds"
+            )
+            prefs.edit()
+                .remove(KEY_OPEN_SESSION_ID)
+                .remove(KEY_OPEN_SESSION_TITLE)
+                .remove(KEY_OPEN_SESSION_STARTED_WALL)
+                .remove(KEY_OPEN_SESSION_STARTED_ELAPSED)
+                .remove(KEY_LAST_SAMPLE_CPU_MS)
+                .remove(KEY_LAST_SAMPLE_ELAPSED_MS)
+                .apply()
+        }
+        record("GAME_SESSION_INTERRUPTED titleId=${safeSessionField(gameId)} durationSec=$durationSeconds")
+    }
+
+    private fun appendGameSessionLineLocked(context: Context, line: String) {
+        runCatching {
+            val directory = diagnosticsDirectory(context)
+            val file = File(directory, "game-sessions.log")
+            if (file.exists() && file.length() > MAX_GAME_SESSION_LOG_BYTES) {
+                val previous = File(directory, "game-sessions.previous.log")
+                previous.delete()
+                file.renameTo(previous)
+            }
+            file.appendText(line + "\n", Charsets.UTF_8)
+        }.onFailure { Log.w(TAG, "Could not persist game-session diagnostic.", it) }
+    }
+
+    private fun safeSessionField(value: String): String =
+        value.replace(Regex("[\r\n\t|]"), "_").take(96)
+
+    private fun thermalStatusName(status: Int): String = when (status) {
+        PowerManager.THERMAL_STATUS_NONE -> "none"
+        PowerManager.THERMAL_STATUS_LIGHT -> "light"
+        PowerManager.THERMAL_STATUS_MODERATE -> "moderate"
+        PowerManager.THERMAL_STATUS_SEVERE -> "severe"
+        PowerManager.THERMAL_STATUS_CRITICAL -> "critical"
+        PowerManager.THERMAL_STATUS_EMERGENCY -> "emergency"
+        PowerManager.THERMAL_STATUS_SHUTDOWN -> "shutdown"
+        else -> "unknown_$status"
     }
 
     private fun writeCrashReport(context: Context, thread: Thread, error: Throwable) {
