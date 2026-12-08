@@ -11,7 +11,7 @@ import android.hardware.input.InputManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
-import android.os.Looper;
+import android.os.HandlerThread;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -74,13 +74,15 @@ public class Emulator extends SDLActivity
     private static final String TAG = "Vita3K";
     private static final long IME_RESTORE_DELAY_MS = 250L;
     private final AndroidThermalController thermalController = new AndroidThermalController();
-    private final Handler diagnosticsHandler = new Handler(Looper.getMainLooper());
+    private final HandlerThread diagnosticsThread = new HandlerThread("Vita3K-Diagnostics");
+    private Handler diagnosticsHandler;
     private final Runnable diagnosticsSampleTask = new Runnable() {
         @Override
         public void run() {
-            if (!isFinishing() && !isDestroyed()) {
+            Handler handler = diagnosticsHandler;
+            if (handler != null && !isFinishing() && !isDestroyed()) {
                 AndroidDiagnostics.recordGameSessionSample(Emulator.this);
-                diagnosticsHandler.postDelayed(this, 15_000L);
+                handler.postDelayed(this, 15_000L);
             }
         }
     };
@@ -220,6 +222,10 @@ public class Emulator extends SDLActivity
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (!diagnosticsThread.isAlive()) {
+            diagnosticsThread.start();
+            diagnosticsHandler = new Handler(diagnosticsThread.getLooper());
+        }
         final String requestedGameId = resolveCurrentTitleId(getIntent());
         final String requestedGameTitle = getIntent().getStringExtra(EXTRA_GAME_TITLE);
         AndroidDiagnostics.record("EMULATOR_ACTIVITY_CREATE titleId=" + requestedGameId);
@@ -262,8 +268,10 @@ public class Emulator extends SDLActivity
         thermalController.onResume(this);
         AndroidDiagnostics.record("EMULATOR_ACTIVITY_RESUME gameId=" + currentGameId);
         AndroidDiagnostics.recordGameSessionLifecycle(this, "RESUME");
-        diagnosticsHandler.removeCallbacks(diagnosticsSampleTask);
-        diagnosticsHandler.post(diagnosticsSampleTask);
+        if (diagnosticsHandler != null) {
+            diagnosticsHandler.removeCallbacks(diagnosticsSampleTask);
+            diagnosticsHandler.post(diagnosticsSampleTask);
+        }
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME);
         refreshUiState(false);
         refreshNativeDisplayRotation();
@@ -286,7 +294,9 @@ public class Emulator extends SDLActivity
     @Override
     protected void onPause() {
         AndroidDiagnostics.record("EMULATOR_ACTIVITY_PAUSE gameId=" + currentGameId);
-        diagnosticsHandler.removeCallbacks(diagnosticsSampleTask);
+        if (diagnosticsHandler != null) {
+            diagnosticsHandler.removeCallbacks(diagnosticsSampleTask);
+        }
         AndroidDiagnostics.recordGameSessionSample(this);
         AndroidDiagnostics.recordGameSessionLifecycle(this, "PAUSE");
         suspendForBackgroundIfNeeded();
@@ -304,7 +314,10 @@ public class Emulator extends SDLActivity
     @Override
     protected void onDestroy() {
         AndroidDiagnostics.record("EMULATOR_ACTIVITY_DESTROY gameId=" + currentGameId);
-        diagnosticsHandler.removeCallbacks(diagnosticsSampleTask);
+        if (diagnosticsHandler != null) {
+            diagnosticsHandler.removeCallbacks(diagnosticsSampleTask);
+        }
+        diagnosticsThread.quitSafely();
         AndroidDiagnostics.recordGameSessionLifecycle(this, "DESTROY");
         AndroidDiagnostics.endGameSession(this, "activity_destroyed");
         thermalController.release();
