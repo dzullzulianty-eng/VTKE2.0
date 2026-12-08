@@ -53,7 +53,7 @@ internal fun rememberSettingsSearchEntries(
 
     val isVulkan = remember(backendRenderer) { isVulkanBackend(backendRenderer) }
 
-    return remember(context, configuration, isPerApp, isVulkan, showCustomDriverOptions, showTurboModeOption) { buildList {
+    return remember(context, configuration, isPerApp, isVulkan, showCustomDriverOptions, showTurboModeOption, isAttackOnTitanWingsOfFreedom) { buildList {
         add(entry(SettingsCategory.Core, R.string.settings_modules_mode, R.string.settings_modules_automatic_desc))
         add(entry(SettingsCategory.Core, R.string.settings_modules_list_title, keywords = "lle modules firmware"))
         add(entry(SettingsCategory.Cpu, R.string.settings_cpu_opt, R.string.settings_cpu_opt_desc))
