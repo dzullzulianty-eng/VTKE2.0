@@ -13,7 +13,8 @@ internal fun rememberSettingsSearchEntries(
     isPerApp: Boolean,
     backendRenderer: String,
     showCustomDriverOptions: Boolean,
-    showTurboModeOption: Boolean = showCustomDriverOptions
+    showTurboModeOption: Boolean = showCustomDriverOptions,
+    isAttackOnTitanWingsOfFreedom: Boolean = false
 ): List<SettingsSearchEntry> {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
@@ -72,7 +73,7 @@ internal fun rememberSettingsSearchEntries(
         } else {
             add(entry(SettingsCategory.Gpu, R.string.settings_gpu_vsync, R.string.settings_gpu_vsync_desc))
         }
-        if (isVulkan) {
+        if (isVulkan && !isAttackOnTitanWingsOfFreedom) {
             add(entry(SettingsCategory.Gpu, R.string.settings_gpu_output_resolution, R.string.settings_gpu_output_resolution_desc, keywords = "native 544p performance 400p internal base height"))
         }
         add(entry(SettingsCategory.Gpu, R.string.settings_gpu_screen_filter, R.string.settings_gpu_screen_filter_desc))
