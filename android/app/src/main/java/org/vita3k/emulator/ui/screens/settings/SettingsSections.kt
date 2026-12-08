@@ -781,7 +781,7 @@ private fun GpuSettingsSection(
             help = null,
             onShowHelp = onShowHelp
         ) {
-            if (isVulkan) {
+            if (isVulkan && !isAttackOnTitanWingsOfFreedom) {
                 val outputResolutionTitle = stringResource(R.string.settings_gpu_output_resolution)
                 val outputResolutionOptions = listOf(
                     stringResource(R.string.settings_gpu_output_resolution_native),
