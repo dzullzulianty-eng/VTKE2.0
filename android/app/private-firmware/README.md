@@ -25,7 +25,7 @@ originals untouched and stage distinct local copies under the two names shown ab
 From the repository's `android` directory:
 
 ```bash
-./gradlew :app:assembleRelease \
+./gradlew :app:verifyReleaseFirmwareAssets \
   -PprivateFirmwareBundle=true \
   -PembedPrivateFirmware=true
 ```
@@ -33,7 +33,7 @@ From the repository's `android` directory:
 To use a different local folder without moving the original PUP files:
 
 ```bash
-./gradlew :app:assembleRelease \
+./gradlew :app:verifyReleaseFirmwareAssets \
   -PprivateFirmwareBundle=true \
   -PembedPrivateFirmware=true \
   -PprivateFirmwareDir=/absolute/path/to/your/private/pups
