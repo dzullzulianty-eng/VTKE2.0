@@ -438,17 +438,20 @@ class InstallForegroundService : Service() {
             return cachedPup
         }
 
-        // This .partial file belongs to the downloader. Preserve it after network
-        // failures so the next attempt can resume from its saved byte offset.
-        // Existing final PUP files are never overwritten or deleted.
+        // Only this downloader creates the .partial and .checkpoint files. A
+        // checkpoint is trusted only after its checksum, asset identity and byte
+        // offset have all been verified. Existing final PUPs are never overwritten.
         val destination = when {
             !primaryPup.exists() -> primaryPup
             !alternatePup.exists() -> alternatePup
             else -> throw IOException("Existing firmware PUP files are preserved, but neither copy passed verification.")
         }
         val temporary = File(directory, destination.name + ".partial")
+        val checkpoint = File(directory, destination.name + ".checkpoint")
+        val checkpointTemp = File(directory, destination.name + ".checkpoint.tmp")
 
-        // Recover a complete file if the app stopped before the final rename.
+        // Recover a complete temporary file left after a process stop. It is not
+        // made installable until its full pinned hash and PUP structure both pass.
         if (temporary.isFile && temporary.length() == asset.expectedSize) {
             val completePartialIsValid = runCatching {
                 val hashMatches = calculateSha256(temporary)
@@ -460,23 +463,48 @@ class InstallForegroundService : Service() {
                 if (!temporary.renameTo(destination)) {
                     throw IOException("Could not finalize the completed firmware download.")
                 }
+                checkpoint.delete()
+                checkpointTemp.delete()
                 return destination
             }
             if (!temporary.delete()) {
                 throw IOException("The completed partial download failed verification and could not be reset.")
             }
+            checkpoint.delete()
         }
 
-        // A partial file longer than the pinned package cannot be a valid prefix.
-        if (temporary.exists() &&
-            (!temporary.isFile || temporary.length() > asset.expectedSize)
-        ) {
-            if (!temporary.delete()) {
-                throw IOException("Could not reset an invalid partial firmware download.")
+        // Remove abandoned metadata writes. If a crash happened before the
+        // checkpoint rename, the older checkpoint remains authoritative.
+        checkpointTemp.delete()
+
+        // Files left by older app versions have no durable checkpoint. They are
+        // deliberately restarted once rather than risking a resume from bytes that
+        // may not have reached storage before a sudden power/process loss.
+        var resumeOffset = if (temporary.isFile && temporary.length() > 0L) {
+            readFirmwareDownloadCheckpoint(checkpoint, temporary, asset)
+                ?: run {
+                    if (!temporary.delete()) {
+                        throw IOException("An unverified partial firmware file could not be reset safely.")
+                    }
+                    checkpoint.delete()
+                    0L
+                }
+        } else {
+            0L
+        }
+
+        if (temporary.exists() && temporary.length() != resumeOffset) {
+            // The file can contain bytes written after its last durable checkpoint.
+            // Truncate that uncommitted tail before issuing the next HTTP Range.
+            RandomAccessFile(temporary, "rw").use { output ->
+                if (temporary.length() < resumeOffset) {
+                    throw IOException("Saved firmware checkpoint is ahead of the partial file.")
+                }
+                output.setLength(resumeOffset)
+                output.fd.sync()
             }
         }
 
-        var resumeOffset = if (temporary.isFile) temporary.length() else 0L
         val connection = openOfficialFirmwareConnection(sourceUrl, asset, resumeOffset)
         try {
             val responseCode = connection.responseCode
@@ -508,7 +536,6 @@ class InstallForegroundService : Service() {
 
                 HttpURLConnection.HTTP_OK -> {
                     if (resumeOffset > 0L) {
-                        // Keep the partial file if this endpoint refuses byte-range resume.
                         throw IOException(
                             "The firmware server did not accept the resume request. " +
                                 "The saved partial download was kept; this server may not support resumable downloads."
@@ -551,10 +578,18 @@ class InstallForegroundService : Service() {
                         output.write(buffer, 0, count)
                         bytesSinceSync += count
 
-                        // Commit a durable checkpoint every 1 MiB so only a small
-                        // tail can be lost if the connection or process stops.
+                        // Data is made durable before its checkpoint advances.
+                        // If a write/checkpoint is interrupted, the next run truncates
+                        // the file to the last committed offset instead of skipping bytes.
                         if (bytesSinceSync >= DOWNLOAD_SYNC_INTERVAL_BYTES) {
                             output.fd.sync()
+                            writeFirmwareDownloadCheckpoint(
+                                checkpoint,
+                                checkpointTemp,
+                                temporary,
+                                asset,
+                                copied
+                            )
                             bytesSinceSync = 0L
                         }
 
@@ -577,6 +612,16 @@ class InstallForegroundService : Service() {
                 }
             }
 
+            // Persist even a final short range. If the server closes a valid range
+            // before the whole PUP is complete, the next attempt resumes after it.
+            writeFirmwareDownloadCheckpoint(
+                checkpoint,
+                checkpointTemp,
+                temporary,
+                asset,
+                copied
+            )
+
             if (copied != asset.expectedSize || temporary.length() != asset.expectedSize) {
                 throw IOException(
                     "The firmware download stopped at $copied of " + asset.expectedSize + " bytes. " +
@@ -587,6 +632,7 @@ class InstallForegroundService : Service() {
             val actualHash = calculateSha256(temporary)
             if (!actualHash.equals(asset.expectedSha256, ignoreCase = true)) {
                 temporary.delete()
+                checkpoint.delete()
                 throw IOException("The downloaded firmware failed its SHA-256 integrity check; the partial file was reset.")
             }
 
@@ -594,16 +640,94 @@ class InstallForegroundService : Service() {
                 validatePupStructure(temporary, asset.fileName)
             } catch (error: Exception) {
                 temporary.delete()
+                checkpoint.delete()
                 throw error
             }
 
+            // Only the verified complete PUP receives its final filename.
             if (!temporary.renameTo(destination)) {
-                throw IOException("Could not finalize the firmware download.")
+                throw IOException("Could not finalize the verified firmware download.")
             }
+            checkpoint.delete()
+            checkpointTemp.delete()
             return destination
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun readFirmwareDownloadCheckpoint(
+        checkpoint: File,
+        partial: File,
+        asset: BundledFirmwareAsset
+    ): Long? = runCatching {
+        if (!checkpoint.isFile || !partial.isFile) return@runCatching null
+        val fields = checkpoint.readText(Charsets.US_ASCII).split('\n')
+        if (fields.size != 5 || fields[0] != FIRMWARE_CHECKPOINT_VERSION) {
+            return@runCatching null
+        }
+        if (fields[1] != asset.expectedSize.toString() ||
+            !fields[2].equals(asset.expectedSha256, ignoreCase = true)
+        ) {
+            return@runCatching null
+        }
+
+        val offset = fields[3].toLongOrNull() ?: return@runCatching null
+        if (offset < 0L || offset > asset.expectedSize || offset > partial.length()) {
+            return@runCatching null
+        }
+
+        val payload = fields.take(4).joinToString("\n")
+        val expectedCheckpointHash = sha256Text(payload)
+        if (!fields[4].equals(expectedCheckpointHash, ignoreCase = true)) {
+            return@runCatching null
+        }
+        offset
+    }.getOrNull()
+
+    private fun writeFirmwareDownloadCheckpoint(
+        checkpoint: File,
+        checkpointTemp: File,
+        partial: File,
+        asset: BundledFirmwareAsset,
+        offset: Long
+    ) {
+        if (offset < 0L || offset > asset.expectedSize || !partial.isFile ||
+            partial.length() != offset
+        ) {
+            throw IOException("Refusing to save an inconsistent firmware download checkpoint.")
+        }
+
+        val payload = listOf(
+            FIRMWARE_CHECKPOINT_VERSION,
+            asset.expectedSize.toString(),
+            asset.expectedSha256.lowercase(),
+            offset.toString()
+        ).joinToString("\n")
+        val contents = payload + "\n" + sha256Text(payload) + "\n"
+
+        if (checkpointTemp.exists() && !checkpointTemp.delete()) {
+            throw IOException("Could not clear an incomplete firmware checkpoint write.")
+        }
+        FileOutputStream(checkpointTemp).use { output ->
+            output.write(contents.toByteArray(Charsets.US_ASCII))
+            output.fd.sync()
+        }
+
+        // A crash between delete and rename loses the checkpoint, never validates
+        // an incomplete file; recovery safely restarts that partial download.
+        if (checkpoint.exists() && !checkpoint.delete()) {
+            throw IOException("Could not replace the previous firmware checkpoint.")
+        }
+        if (!checkpointTemp.renameTo(checkpoint)) {
+            throw IOException("Could not commit the firmware download checkpoint.")
+        }
+    }
+
+    private fun sha256Text(value: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.US_ASCII))
+        return digest.joinToString("") { "%02x".format(it.toInt() and 0xff) }
     }
 
     /**
@@ -1015,6 +1139,7 @@ class InstallForegroundService : Service() {
         private const val DOWNLOAD_CONNECT_TIMEOUT_MS = 30_000
         private const val DOWNLOAD_READ_TIMEOUT_MS = 60_000
         private const val DOWNLOAD_SYNC_INTERVAL_BYTES = 1024L * 1024L
+        private const val FIRMWARE_CHECKPOINT_VERSION = "VITA3K_FW_PARTIAL_V1"
         private val CONTENT_RANGE_REGEX = Regex("""bytes (\d+)-(\d+)/(\d+)""")
         private const val MAX_FIRMWARE_REDIRECTS = 5
         private const val PUP_HEADER_SIZE = 0x80
