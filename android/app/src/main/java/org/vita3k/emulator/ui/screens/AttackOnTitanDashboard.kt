@@ -1,6 +1,5 @@
 package org.vita3k.emulator.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,16 +27,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import org.vita3k.emulator.R
 import org.vita3k.emulator.data.AppInfo
 import org.vita3k.emulator.data.FirmwareInstallState
 
@@ -49,13 +42,13 @@ internal fun AttackOnTitanDashboard(
     loading: Boolean,
     app: AppInfo?,
     firmwareInstallState: FirmwareInstallState,
-    missingFirmwareLabelResIds: List<Int>,
     onLaunch: (AppInfo) -> Unit,
-    onImportGameZip: () -> Unit,
-    onOpenGameSettings: (AppInfo) -> Unit,
-    onInstallFirmware: () -> Unit
+    onImportGameZip: () -> Unit
 ) {
-    val background = Color(0xFF0A1016)
+    val background = Color(0xFF0B1117)
+    val surface = Color(0xFF17212A)
+    val primaryText = Color(0xFFF1F3F4)
+    val secondaryText = Color(0xFFB7C0C7)
     val accent = Color(0xFFB65A43)
     val hasFirmware = firmwareInstallState.hasRequiredComponents
 
@@ -64,262 +57,205 @@ internal fun AttackOnTitanDashboard(
         topBar = {
             TopAppBar(
                 title = {
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text("A.O.T. // WINGS OF FREEDOM", fontWeight = FontWeight.Bold)
-                        Text(
-                            "VITA3K ANDROID • SINGLE-GAME EDITION",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = "ATTACK ON TITAN",
+                        fontWeight = FontWeight.Bold
+                    )
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = background,
-                    titleContentColor = Color(0xFFF3F0E8)
+                    titleContentColor = primaryText
                 )
             )
         }
     ) { contentPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(Color(0xFF18232A), background, Color(0xFF080C11))
-                    )
-                )
                 .padding(contentPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 18.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(18.dp)
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = surface
             ) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(28.dp),
-                    color = Color(0xFF18242C)
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                Brush.linearGradient(
-                                    listOf(Color(0xFF29343A), Color(0xFF172028), Color(0xFF281A1A))
+                    when {
+                        loading -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(22.dp),
+                                    strokeWidth = 2.dp
                                 )
-                            )
-                            .padding(24.dp)
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Sedang memeriksa game…",
+                                    color = primaryText,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+
+                        !initialized -> {
                             Text(
-                                "DEDICATED COMPATIBILITY BUILD",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = Color(0xFFD69A78),
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                "ATTACK ON",
-                                color = Color(0xFFF3F0E8),
-                                fontSize = 30.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-                            Text(
-                                "TITAN",
-                                color = Color(0xFFF3F0E8),
-                                fontSize = 54.sp,
-                                lineHeight = 56.sp,
-                                fontWeight = FontWeight.Black
-                            )
-                            Text(
-                                "WINGS OF FREEDOM",
-                                color = Color(0xFFD69A78),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Spacer(Modifier.height(4.dp))
-                            Text(
-                                "One game. One focused launcher. Game-specific settings and compatibility work.",
-                                color = Color(0xFFBBC4C8),
+                                "Emulator belum siap. Tutup dan buka kembali aplikasi, lalu coba lagi.",
+                                color = secondaryText,
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
-                    }
-                }
 
-                if (loading) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFF17212A)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(18.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-                            Text("Preparing Vita3K game library…", color = Color(0xFFE8E9E6))
-                        }
-                    }
-                } else if (!initialized) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFF38211F)
-                    ) {
-                        Text(
-                            "Vita3K could not initialise. Open the diagnostic report before importing a game.",
-                            modifier = Modifier.padding(18.dp),
-                            color = Color(0xFFFFDAD2)
-                        )
-                    }
-                } else if (app == null) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        color = Color(0xFF17212A)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(20.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
+                        app == null -> {
                             Text(
-                                "GAME NOT INSTALLED",
-                                color = Color(0xFFD69A78),
-                                style = MaterialTheme.typography.labelLarge,
+                                "IMPORT GAME",
+                                color = primaryText,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                "Select one ZIP containing your own supported, decrypted PS Vita game dump.",
-                                color = Color(0xFFE8E9E6),
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            Text(
-                                "The ZIP is checked for the game's param.sfo and regional Title ID before Vita3K is asked to install it.",
-                                color = Color(0xFFB7C0C5),
-                                style = MaterialTheme.typography.bodySmall
+                                "Pilih satu file ZIP berisi dump game Attack on Titan PS Vita milik Anda yang sudah didekripsi.",
+                                color = secondaryText,
+                                style = MaterialTheme.typography.bodyMedium
                             )
                             Button(
                                 onClick = onImportGameZip,
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(containerColor = accent)
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accent,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("IMPORT ATTACK ON TITAN ZIP", fontWeight = FontWeight.Bold)
+                                Text(
+                                    "IMPORT ATTACK ON TITAN ZIP",
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
                         }
-                    }
-                } else {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(22.dp),
-                        color = Color(0xFF17212A)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
+
+                        else -> {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 app.iconFile?.let { iconFile ->
                                     AsyncImage(
                                         model = iconFile,
-                                        contentDescription = "Attack on Titan game icon",
+                                        contentDescription = "Ikon Attack on Titan",
                                         modifier = Modifier
-                                            .size(76.dp)
-                                            .clip(RoundedCornerShape(14.dp)),
+                                            .size(58.dp)
+                                            .clip(RoundedCornerShape(10.dp)),
                                         contentScale = ContentScale.Crop
                                     )
                                 }
-                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
                                     Text(
                                         "ATTACK ON TITAN",
-                                        color = Color(0xFFF3F0E8),
-                                        style = MaterialTheme.typography.titleLarge,
+                                        color = primaryText,
+                                        style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        app.titleId,
-                                        color = Color(0xFFD69A78),
-                                        style = MaterialTheme.typography.labelMedium
-                                    )
-                                    Text(
-                                        "Compatibility: ${stringResource(app.compatibility.labelResId)}",
-                                        color = Color(0xFFBBC4C8),
+                                        "Title ID: ${app.titleId}",
+                                        color = secondaryText,
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
                             }
+
                             Button(
                                 onClick = { onLaunch(app) },
                                 enabled = hasFirmware,
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(containerColor = accent)
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accent,
+                                    contentColor = Color.White
+                                ),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("PLAY GAME", fontWeight = FontWeight.Bold)
+                                Text("MAIN GAME", fontWeight = FontWeight.Bold)
                             }
-                            OutlinedButton(
-                                onClick = onImportGameZip,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("IMPORT / UPDATE GAME ZIP")
-                            }
-                            OutlinedButton(
-                                onClick = { onOpenGameSettings(app) },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text("ATTACK ON TITAN SETTINGS")
-                            }
-                        }
-                    }
-                }
-
-                if (!hasFirmware) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        color = Color(0xFF3A2C1B)
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                "PS VITA FIRMWARE REQUIRED",
-                                color = Color(0xFFFFD9A6),
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                "Vita3K still needs the system firmware components below. They are not part of the game ZIP and must come from your own console / official firmware files.",
-                                color = Color(0xFFFFEBD2),
-                                style = MaterialTheme.typography.bodySmall
-                            )
-                            for (labelResId in missingFirmwareLabelResIds) {
+                            if (!hasFirmware) {
                                 Text(
-                                    "• ${stringResource(labelResId)}",
-                                    color = Color(0xFFFFEBD2)
+                                    "Firmware PS Vita harus selesai dipasang sebelum game dapat dijalankan.",
+                                    color = secondaryText,
+                                    style = MaterialTheme.typography.bodySmall
                                 )
                             }
                             OutlinedButton(
-                                onClick = onInstallFirmware,
-                                modifier = Modifier.fillMaxWidth()
+                                onClick = onImportGameZip,
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("INSTALL MY FIRMWARE")
+                                Text("IMPORT ULANG GAME ZIP")
                             }
                         }
                     }
                 }
+            }
 
-                Text(
-                    "Compatibility metadata is synced by Vita3K. This launcher does not include the commercial game PKG, update PKG, firmware, or license keys.",
-                    color = Color(0xFF8D9AA2),
-                    style = MaterialTheme.typography.labelSmall,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = surface
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        "CARA MENYIAPKAN FILE GAME",
+                        color = primaryText,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "1. Siapkan dump Attack on Titan PS Vita milik Anda sendiri dalam format NoNpDrm yang sudah didekripsi.",
+                        color = secondaryText,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "2. Buka file arsip game menggunakan ZArchiver, lalu pilih Ekstrak. Tunggu sampai proses ekstrak selesai.",
+                        color = secondaryText,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "3. Gunakan folder dump NoNpDrm Attack on Titan hasil ekstrak. Jangan mencampurnya dengan folder game, update, atau DLC lain.",
+                        color = secondaryText,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "4. Di ZArchiver, pilih folder game hasil ekstrak tersebut, lalu kompres menjadi satu file ZIP. Pastikan folder sce_sys dan file sce_sys/param.sfo tetap berada di dalam ZIP.",
+                        color = secondaryText,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "5. Tunggu sampai proses kompres selesai sepenuhnya. Jangan mengganti nama atau memindahkan file saat proses masih berjalan.",
+                        color = secondaryText,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        "6. Kembali ke aplikasi, tekan IMPORT ATTACK ON TITAN ZIP, lalu pilih file ZIP yang baru dibuat.",
+                        color = secondaryText,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Aplikasi akan memeriksa param.sfo dan Title ID wilayah game sebelum memulai pemasangan. Gunakan hanya dump milik sendiri yang diperoleh secara sah.",
+                        color = Color(0xFF929EA7),
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
             }
         }
     }
