@@ -572,6 +572,16 @@ void read_config_object(JNIEnv *env, jobject obj, const EmulatorConfigFields &fi
     config.screenshot_format = static_cast<int>(env->GetIntField(obj, fields.screenshotFormat));
 }
 
+jintArray make_settings_save_error_array(JNIEnv *env) {
+    constexpr jint save_error_id = -1;
+    jintArray result = env->NewIntArray(1);
+    if (!result)
+        return nullptr;
+
+    env->SetIntArrayRegion(result, 0, 1, &save_error_id);
+    return result;
+}
+
 jintArray make_restart_required_array(JNIEnv *env, const std::vector<config::RestartRequiredSetting> &values) {
     jintArray result = env->NewIntArray(static_cast<jsize>(values.size()));
     if (!result)
@@ -680,11 +690,11 @@ JNIEXPORT jintArray JNICALL
 Java_org_vita3k_emulator_NativeLib_saveSettings(JNIEnv *env, jclass, jstring title_id_str, jobject config_obj) {
     auto *emuenv = get_emuenv();
     if (!emuenv || !config_obj)
-        return make_restart_required_array(env, {});
+        return make_settings_save_error_array(env);
 
     const auto &fields = get_config_fields(env);
     if (!fields.cls)
-        return make_restart_required_array(env, {});
+        return make_settings_save_error_array(env);
 
     const std::string title_id = title_id_str ? jstring_to_string(env, title_id_str) : std::string();
     Config desired_cfg;
@@ -693,6 +703,10 @@ Java_org_vita3k_emulator_NativeLib_saveSettings(JNIEnv *env, jclass, jstring tit
 
     const int previous_log_level = emuenv->cfg.log_level;
     const auto result = app::commit_settings(*emuenv, desired_cfg, title_id);
+    if (!result.persistence_succeeded) {
+        LOG_ERROR("Android settings save failed because the configuration file could not be persisted");
+        return make_settings_save_error_array(env);
+    }
 
     if (title_id.empty()) {
         if (emuenv->cfg.log_level != previous_log_level)
