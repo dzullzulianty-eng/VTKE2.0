@@ -120,7 +120,14 @@ internal object SettingsRepository {
     }
 
     suspend fun clearAllCustomConfigs(): Int = withContext(Dispatchers.IO) {
-        NativeLib.clearAllCustomConfigs()
+        check(NativeLib.isInitialized()) {
+            "The emulator core is not initialized; per-game settings were not cleared."
+        }
+        val deletedCount = NativeLib.clearAllCustomConfigs()
+        check(deletedCount >= 0) {
+            "Vita3K could not remove all per-game settings files."
+        }
+        deletedCount
     }
 
     suspend fun getInstalledCustomDrivers(): List<String> = withContext(Dispatchers.IO) {
