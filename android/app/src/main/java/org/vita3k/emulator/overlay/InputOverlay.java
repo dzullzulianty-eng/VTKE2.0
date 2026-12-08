@@ -582,16 +582,16 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
     // L/R and their secondary functions occupy separate, non-overlapping chips.
     overlayButtons.add(initializeAttackOnTitanButton(getContext(),
             ButtonType.TRIGGER_L, ControlId.l1, OVERLAY_MASK_BASIC,
-            "L", "TARGET", true, 92, 44, layout, layoutBounds, mScale, mOpacity));
+            "L", "CAMERA", true, 92, 44, layout, layoutBounds, mScale, mOpacity));
     overlayButtons.add(initializeAttackOnTitanButton(getContext(),
             ButtonType.TRIGGER_R, ControlId.r1, OVERLAY_MASK_BASIC,
-            "R", "MODE", true, 92, 44, layout, layoutBounds, mScale, mOpacity));
+            "R", "LOCK-ON", true, 92, 44, layout, layoutBounds, mScale, mOpacity));
     overlayButtons.add(initializeAttackOnTitanButton(getContext(),
             ButtonType.TRIGGER_L2, ControlId.l2, OVERLAY_MASK_L2R2,
             "L2", "MAP", true, 76, 42, layout, layoutBounds, mScale, mOpacity));
     overlayButtons.add(initializeAttackOnTitanButton(getContext(),
             ButtonType.TRIGGER_R2, ControlId.r2, OVERLAY_MASK_L2R2,
-            "R2", "SIGNAL", true, 76, 42, layout, layoutBounds, mScale, mOpacity));
+            "R2", "POWER", true, 76, 42, layout, layoutBounds, mScale, mOpacity));
 
     overlayButtons.add(initializeAttackOnTitanButton(getContext(),
             ButtonType.BUTTON_SELECT, ControlId.select, OVERLAY_MASK_BASIC,
