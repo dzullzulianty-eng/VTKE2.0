@@ -14,6 +14,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -22,6 +23,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.ProcessLifecycleOwner
+import kotlinx.coroutines.delay
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -223,7 +225,31 @@ fun AppNavigation(
         } else {
             startupAutoLaunchChecked = true
             startupAutoLaunchActive = true
-            onAppLaunch(startupGame)
+        }
+    }
+
+    LaunchedEffect(startupAutoLaunchActive) {
+        if (!startupAutoLaunchActive) {
+            return@LaunchedEffect
+        }
+
+        // Draw the transition screen for at least one frame before switching
+        // into the SDL game Activity.
+        withFrameNanos { _ -> }
+        delay(320L)
+
+        val gameToLaunch = startupGame
+        if (gameToLaunch == null) {
+            startupAutoLaunchActive = false
+            return@LaunchedEffect
+        }
+
+        if (activity?.lifecycle?.currentState?.isAtLeast(Lifecycle.State.RESUMED) == true) {
+            onAppLaunch(gameToLaunch)
+        } else {
+            // Keep the one-shot gate set. A real launcher foreground transition
+            // resets it; file-picker returns and the running game do not.
+            startupAutoLaunchActive = false
         }
     }
 
