@@ -76,13 +76,16 @@ public class Emulator extends SDLActivity
     private final AndroidThermalController thermalController = new AndroidThermalController();
     private final HandlerThread diagnosticsThread = new HandlerThread("Vita3K-Diagnostics");
     private Handler diagnosticsHandler;
+    private volatile boolean diagnosticsSamplingEnabled;
     private final Runnable diagnosticsSampleTask = new Runnable() {
         @Override
         public void run() {
             Handler handler = diagnosticsHandler;
-            if (handler != null && !isFinishing() && !isDestroyed()) {
+            if (diagnosticsSamplingEnabled && handler != null && !isFinishing() && !isDestroyed()) {
                 AndroidDiagnostics.recordGameSessionSample(Emulator.this);
-                handler.postDelayed(this, 15_000L);
+                if (diagnosticsSamplingEnabled) {
+                    handler.postDelayed(this, 15_000L);
+                }
             }
         }
     };
@@ -271,6 +274,7 @@ public class Emulator extends SDLActivity
         thermalController.onResume(this);
         AndroidDiagnostics.record("EMULATOR_ACTIVITY_RESUME gameId=" + currentGameId);
         AndroidDiagnostics.recordGameSessionLifecycle(this, "RESUME");
+        diagnosticsSamplingEnabled = true;
         if (diagnosticsHandler != null) {
             diagnosticsHandler.removeCallbacks(diagnosticsSampleTask);
             diagnosticsHandler.post(diagnosticsSampleTask);
@@ -297,6 +301,7 @@ public class Emulator extends SDLActivity
     @Override
     protected void onPause() {
         AndroidDiagnostics.record("EMULATOR_ACTIVITY_PAUSE gameId=" + currentGameId);
+        diagnosticsSamplingEnabled = false;
         if (diagnosticsHandler != null) {
             diagnosticsHandler.removeCallbacks(diagnosticsSampleTask);
         }
@@ -317,6 +322,7 @@ public class Emulator extends SDLActivity
     @Override
     protected void onDestroy() {
         AndroidDiagnostics.record("EMULATOR_ACTIVITY_DESTROY gameId=" + currentGameId);
+        diagnosticsSamplingEnabled = false;
         if (diagnosticsHandler != null) {
             diagnosticsHandler.removeCallbacks(diagnosticsSampleTask);
         }
