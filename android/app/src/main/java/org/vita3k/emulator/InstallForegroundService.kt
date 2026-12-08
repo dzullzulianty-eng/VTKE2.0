@@ -133,7 +133,8 @@ class InstallForegroundService : Service() {
     }
 
     /**
-     * Downloads the official firmware packages and installs any missing components.
+     * Installs missing firmware components from verified APK assets when this is a
+     * private embedded-firmware build, otherwise uses the legacy official downloader.
      * The native Vita3K state mask is authoritative; preferences are never used as
      * proof of installation.
      */
@@ -203,16 +204,25 @@ class InstallForegroundService : Service() {
 
                 val optionalPackage = asset.componentMask == (1 shl 0)
                 try {
-                    val downloadedPup = downloadOfficialFirmwarePackage(
-                        operationId = operationId,
-                        asset = asset,
-                        stageBase = stageBase,
-                        stageSpan = stageSpan
-                    )
+                    val firmwarePup = if (BuildConfig.PRIVATE_FIRMWARE_ASSETS_EMBEDDED) {
+                        copyEmbeddedFirmwarePackage(
+                            operationId = operationId,
+                            asset = asset,
+                            stageBase = stageBase,
+                            stageSpan = stageSpan
+                        )
+                    } else {
+                        downloadOfficialFirmwarePackage(
+                            operationId = operationId,
+                            asset = asset,
+                            stageBase = stageBase,
+                            stageSpan = stageSpan
+                        )
+                    }
 
                     // Keep verified PUPs in app-private persistent storage. Reuse them
                     // on retry; never delete firmware packages automatically.
-                    InstallRepository.installFirmware(downloadedPup.absolutePath) { percent, _ ->
+                    InstallRepository.installFirmware(firmwarePup.absolutePath) { percent, _ ->
                         val fraction = 0.12f + percent.coerceIn(0, 100) / 100f * 0.88f
                         val overall = (stageBase + fraction * stageSpan).toInt()
                         onProgress(
@@ -280,10 +290,110 @@ class InstallForegroundService : Service() {
     }
 
     /**
+     * Copies a PUP embedded by the private/local Gradle build into app-private storage.
+     * The APK asset is read-only; the persistent copy is retained for retries and is
+     * never overwritten or deleted automatically.
+     */
+    private fun copyEmbeddedFirmwarePackage(
+        operationId: Long,
+        asset: BundledFirmwareAsset,
+        stageBase: Float,
+        stageSpan: Float
+    ): File {
+        val directory = File(filesDir, "private-firmware")
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw IOException("Could not create the persistent firmware directory.")
+        }
+
+        val primaryPup = File(directory, asset.fileName)
+        val alternatePup = File(
+            directory,
+            asset.fileName.removeSuffix(".PUP") + "_VERIFIED.PUP"
+        )
+        val cachedPup = when {
+            isVerifiedFirmwareFile(primaryPup, asset) -> primaryPup
+            isVerifiedFirmwareFile(alternatePup, asset) -> alternatePup
+            else -> null
+        }
+        if (cachedPup != null) {
+            onProgress(
+                operationId,
+                (stageBase + 0.12f * stageSpan).toInt(),
+                getString(R.string.private_firmware_download_cached, asset.label)
+            )
+            return cachedPup
+        }
+
+        // Preserve both existing destinations, even if invalid. Never replace a user's PUP.
+        val destination = when {
+            !primaryPup.exists() -> primaryPup
+            !alternatePup.exists() -> alternatePup
+            else -> throw IOException(
+                "Existing PUP files were preserved, but neither copy passed verification."
+            )
+        }
+        val temporary = File(directory, destination.name + ".embedded.partial")
+        if (temporary.exists() && !temporary.delete()) {
+            throw IOException("Could not clear an incomplete embedded-PUP copy.")
+        }
+
+        val assetPath = "private-firmware/${asset.fileName}"
+        val digest = MessageDigest.getInstance("SHA-256")
+        try {
+            assets.open(assetPath).use { input ->
+                FileOutputStream(temporary).use { output ->
+                    val buffer = ByteArray(COPY_BUFFER_SIZE)
+                    var copied = 0L
+                    var previousPercent = -1
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        copied += count
+                        if (copied > asset.expectedSize) {
+                            throw IOException("Embedded ${asset.fileName} exceeds its expected size.")
+                        }
+                        digest.update(buffer, 0, count)
+                        output.write(buffer, 0, count)
+
+                        val percent = (copied * 100L / asset.expectedSize).toInt().coerceIn(0, 100)
+                        if (percent != previousPercent) {
+                            previousPercent = percent
+                            onProgress(
+                                operationId,
+                                (stageBase + percent / 100f * 0.12f * stageSpan).toInt(),
+                                getString(R.string.private_firmware_copying, asset.label)
+                            )
+                        }
+                    }
+                    output.fd.sync()
+                    if (copied != asset.expectedSize) {
+                        throw IOException("Embedded ${asset.fileName} has an incomplete size.")
+                    }
+                }
+            }
+
+            val actualHash = digest.digest().joinToString("") {
+                "%02x".format(it.toInt() and 0xff)
+            }
+            if (!actualHash.equals(asset.expectedSha256, ignoreCase = true)) {
+                throw IOException("Embedded ${asset.fileName} failed its SHA-256 integrity check.")
+            }
+            validatePupStructure(temporary, asset.fileName)
+            if (!temporary.renameTo(destination)) {
+                throw IOException("Could not finalize the embedded PUP copy.")
+            }
+            return destination
+        } catch (error: Exception) {
+            temporary.delete()
+            throw error
+        }
+    }
+
+    /**
      * Downloads an original firmware package from its official PlayStation update
      * endpoint. Exact size and SHA-256 pins are checked before the native PUP parser
-     * is allowed to consume the file. No proprietary firmware is stored in GitHub
-     * or embedded in the APK.
+     * is allowed to consume the file. This path is used only when the APK was built
+     * without private embedded firmware assets.
      */
     private fun downloadOfficialFirmwarePackage(
         operationId: Long,
