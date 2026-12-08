@@ -561,78 +561,78 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
 
   private void addVitaOverlayControls(LayoutBounds layoutBounds, OverlayLayout layout)
   {
-      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_cross,
-              R.drawable.button_cross_pressed, ButtonType.BUTTON_CROSS, ControlId.a,
+      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_cross,
+              R.drawable.aot_button_cross_pressed, ButtonType.BUTTON_CROSS, ControlId.a,
               OVERLAY_MASK_BASIC, layout, layoutBounds, mScale, mOpacity));
 
-      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_circle,
-              R.drawable.button_circle_pressed, ButtonType.BUTTON_CIRCLE, ControlId.b,
+      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_circle,
+              R.drawable.aot_button_circle_pressed, ButtonType.BUTTON_CIRCLE, ControlId.b,
               OVERLAY_MASK_BASIC, layout, layoutBounds, mScale, mOpacity));
 
-      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_square,
-              R.drawable.button_square_pressed, ButtonType.BUTTON_SQUARE, ControlId.x,
+      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_square,
+              R.drawable.aot_button_square_pressed, ButtonType.BUTTON_SQUARE, ControlId.x,
               OVERLAY_MASK_BASIC, layout, layoutBounds, mScale, mOpacity));
 
-      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_triangle,
-              R.drawable.button_triangle_pressed, ButtonType.BUTTON_TRIANGLE, ControlId.y,
+      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_triangle,
+              R.drawable.aot_button_triangle_pressed, ButtonType.BUTTON_TRIANGLE, ControlId.y,
               OVERLAY_MASK_BASIC, layout, layoutBounds, mScale, mOpacity));
-      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_start,
-              R.drawable.button_start_pressed, ButtonType.BUTTON_START,
+      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_start,
+              R.drawable.aot_button_start_pressed, ButtonType.BUTTON_START,
               ControlId.start, OVERLAY_MASK_BASIC, layout, layoutBounds, mScale, mOpacity));
 
-      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_ps,
-            R.drawable.button_ps_pressed, ButtonType.BUTTON_PS,
+      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_ps,
+            R.drawable.aot_button_ps_pressed, ButtonType.BUTTON_PS,
             ControlId.guide, OVERLAY_MASK_BASIC, layout, layoutBounds, mScale, mOpacity));
 
-      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_select,
-              R.drawable.button_select_pressed, ButtonType.BUTTON_SELECT,
+      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_select,
+              R.drawable.aot_button_select_pressed, ButtonType.BUTTON_SELECT,
               ControlId.select, OVERLAY_MASK_BASIC, layout, layoutBounds, mScale, mOpacity));
 
-      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_l,
-              R.drawable.button_l_pressed, ButtonType.TRIGGER_L,
+      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_l,
+              R.drawable.aot_button_l_pressed, ButtonType.TRIGGER_L,
               ControlId.l1, OVERLAY_MASK_BASIC, layout, layoutBounds, mScale, mOpacity));
-      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_r,
-              R.drawable.button_r_pressed, ButtonType.TRIGGER_R,
+      overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_r,
+              R.drawable.aot_button_r_pressed, ButtonType.TRIGGER_R,
               ControlId.r1, OVERLAY_MASK_BASIC, layout, layoutBounds, mScale, mOpacity));
 
-    overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_l2,
-            R.drawable.button_l2_pressed, ButtonType.TRIGGER_L2,
+    overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_l2,
+            R.drawable.aot_button_l2_pressed, ButtonType.TRIGGER_L2,
             ControlId.l2, OVERLAY_MASK_L2R2, layout, layoutBounds, mScale, mOpacity));
 
-    overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_r2,
-            R.drawable.button_r2_pressed, ButtonType.TRIGGER_R2,
+    overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_r2,
+            R.drawable.aot_button_r2_pressed, ButtonType.TRIGGER_R2,
             ControlId.r2, OVERLAY_MASK_L2R2, layout, layoutBounds, mScale, mOpacity));
 
     // L3 and R3
-    overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_l3,
-            R.drawable.button_l3_pressed, ButtonType.TRIGGER_L3,
+    overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_l3,
+            R.drawable.aot_button_l3_pressed, ButtonType.TRIGGER_L3,
             ControlId.l3, OVERLAY_MASK_L3R3, layout, layoutBounds, mScale, mOpacity));
 
-    overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_r3,
-            R.drawable.button_r3_pressed, ButtonType.TRIGGER_R3,
+    overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_r3,
+            R.drawable.aot_button_r3_pressed, ButtonType.TRIGGER_R3,
             ControlId.r3, OVERLAY_MASK_L3R3, layout, layoutBounds, mScale, mOpacity));
 
-    overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_touch_f,
-            R.drawable.button_touch_b, ButtonType.BUTTON_TOUCH_SWITCH,
+    overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_touch_f,
+            R.drawable.aot_button_touch_b, ButtonType.BUTTON_TOUCH_SWITCH,
             ControlId.touch, OVERLAY_MASK_TOUCH_SCREEN_SWITCH, layout, layoutBounds, mScale, mOpacity));
 
     // show hide button
-    overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.button_hide,
-            R.drawable.button_hide_pressed, ButtonType.BUTTON_TOUCH_HIDE,
+    overlayButtons.add(initializeOverlayButton(getContext(), R.drawable.aot_button_hide,
+            R.drawable.aot_button_hide_pressed, ButtonType.BUTTON_TOUCH_HIDE,
             ControlId.touch, OVERLAY_MASK_HIDE_TOGGLE, layout, layoutBounds, mScale, mOpacity));
 
-      overlayDpads.add(initializeOverlayDpad(getContext(), R.drawable.dpad_idle,
-              R.drawable.dpad_up,
-              R.drawable.dpad_up_left,
+      overlayDpads.add(initializeOverlayDpad(getContext(), R.drawable.aot_dpad_idle,
+              R.drawable.aot_dpad_up,
+              R.drawable.aot_dpad_up_left,
               ButtonType.DPAD_UP, ControlId.dup, ControlId.ddown,
               ControlId.dleft, ControlId.dright, layout, layoutBounds, mScale, mOpacity));
 
-      overlayJoysticks.add(initializeOverlayJoystick(getContext(), R.drawable.joystick_range,
-              R.drawable.joystick, R.drawable.joystick_pressed,
+      overlayJoysticks.add(initializeOverlayJoystick(getContext(), R.drawable.aot_joystick_range,
+              R.drawable.aot_joystick, R.drawable.aot_joystick_pressed,
               ButtonType.STICK_LEFT, ControlId.axis_left_x,
               ControlId.axis_left_y, layout, layoutBounds, mScale, mOpacity));
-      overlayJoysticks.add(initializeOverlayJoystick(getContext(), R.drawable.joystick_range,
-              R.drawable.joystick, R.drawable.joystick_pressed,
+      overlayJoysticks.add(initializeOverlayJoystick(getContext(), R.drawable.aot_joystick_range,
+              R.drawable.aot_joystick, R.drawable.aot_joystick_pressed,
               ButtonType.STICK_RIGHT, ControlId.axis_right_x,
               ControlId.axis_right_y, layout, layoutBounds, mScale, mOpacity));
   }
