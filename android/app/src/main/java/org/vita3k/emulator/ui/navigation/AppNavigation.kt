@@ -266,7 +266,9 @@ fun AppNavigation(
 
     LaunchedEffect(installViewModel.completedInstallToken) {
         if (installViewModel.completedInstallToken != 0L) {
-            appsListViewModel.reloadAppsList()
+            // Force Vita3K to scan ux0/app after installation before deciding
+            // whether the Attack on Titan import screen should still be shown.
+            appsListViewModel.refreshAppsList()
             settingsViewModel.load(titleId = null, force = true)
 
             if (installViewModel.completedBundledFirmwareOperation) {
