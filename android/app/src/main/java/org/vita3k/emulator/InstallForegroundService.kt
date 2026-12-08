@@ -770,7 +770,7 @@ class InstallForegroundService : Service() {
             throw IOException(
                 getString(
                     R.string.private_firmware_storage_low,
-                    remainingBytes / (1024L * 1024L),
+                    (remainingBytes + 1024L * 1024L - 1L) / (1024L * 1024L),
                     availableBytes / (1024L * 1024L)
                 )
             )
@@ -995,29 +995,42 @@ class InstallForegroundService : Service() {
                 connection.setRequestProperty("Range", "bytes=$resumeOffset-")
             }
 
-            val responseCode = connection.responseCode
-            if (responseCode in 300..399) {
-                val location = connection.getHeaderField("Location")
-                connection.disconnect()
-                if (location.isNullOrBlank()) {
-                    throw IOException("PlayStation firmware server returned a redirect without a destination.")
+            // Publish the socket before waiting for headers, so timeout/service
+            // shutdown can close it even during connection establishment.
+            activeConnection = connection
+            try {
+                val responseCode = connection.responseCode
+                if (responseCode in 300..399) {
+                    val location = connection.getHeaderField("Location")
+                    if (location.isNullOrBlank()) {
+                        throw IOException("PlayStation firmware server returned a redirect without a destination.")
+                    }
+                    if (redirects >= MAX_FIRMWARE_REDIRECTS) {
+                        throw IOException("PlayStation firmware server redirected too many times.")
+                    }
+                    followedHttps = followedHttps || currentUrl.protocol == "https"
+                    currentUrl = URL(currentUrl, location)
+                    redirects++
+                    connection.disconnect()
+                    if (activeConnection === connection) {
+                        activeConnection = null
+                    }
+                    continue
                 }
-                if (redirects >= MAX_FIRMWARE_REDIRECTS) {
-                    throw IOException("PlayStation firmware server redirected too many times.")
-                }
-                followedHttps = followedHttps || currentUrl.protocol == "https"
-                currentUrl = URL(currentUrl, location)
-                redirects++
-                continue
-            }
 
-            if (responseCode != HttpURLConnection.HTTP_OK &&
-                responseCode != HttpURLConnection.HTTP_PARTIAL
-            ) {
+                if (responseCode != HttpURLConnection.HTTP_OK &&
+                    responseCode != HttpURLConnection.HTTP_PARTIAL
+                ) {
+                    throw IOException("PlayStation firmware server returned HTTP $responseCode.")
+                }
+                return connection
+            } catch (error: Exception) {
                 connection.disconnect()
-                throw IOException("PlayStation firmware server returned HTTP $responseCode.")
+                if (activeConnection === connection) {
+                    activeConnection = null
+                }
+                throw error
             }
-            return connection
         }
     }
 
