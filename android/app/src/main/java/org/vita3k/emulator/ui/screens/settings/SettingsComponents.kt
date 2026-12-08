@@ -1,5 +1,6 @@
 package org.vita3k.emulator.ui.screens.settings
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -54,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -89,8 +91,8 @@ internal fun SettingsCategoryStrip(
                 colors = settingsFilterChipColors(),
                 label = { Text(category.label()) },
                 leadingIcon = {
-                    Icon(
-                        imageVector = category.icon,
+                    Image(
+                        painter = painterResource(R.drawable.aot_logo_wings),
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
