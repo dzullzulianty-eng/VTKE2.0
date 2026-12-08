@@ -171,7 +171,6 @@ public final class InputOverlayDrawableButton
       mCanvasTextPaint.setColor(0xFFFFC77B);
       mCanvasTextPaint.setAlpha(mCanvasAlpha);
       mCanvasTextPaint.setTextSize(height * 0.135f);
-      mCanvasTextPaint.setLetterSpacingCompat(0f);
       canvas.drawText(mCanvasCaption, centerX, height * 0.82f, mCanvasTextPaint);
     }
     else
