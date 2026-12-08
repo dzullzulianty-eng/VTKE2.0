@@ -14,6 +14,76 @@ def hasCiSigning = signingStorePath && signingStorePassword && signingKeyAlias &
 def privateFirmwareBundleEnabled = providers.gradleProperty("privateFirmwareBundle")
     .map { it.toBoolean() }
     .getOrElse(false)
+def embedPrivateFirmwareEnabled = providers.gradleProperty("embedPrivateFirmware")
+    .map { it.toBoolean() }
+    .getOrElse(false)
+if (embedPrivateFirmwareEnabled && !privateFirmwareBundleEnabled) {
+    throw new GradleException("embedPrivateFirmware=true also requires privateFirmwareBundle=true.")
+}
+
+// By default, place personal-use PUPs in android/app/private-firmware.
+// Override with -PprivateFirmwareDir=/absolute/path/to/your/pups when building locally.
+def privateFirmwareSourceDir = rootProject.file(
+    providers.gradleProperty("privateFirmwareDir").getOrElse("app/private-firmware")
+)
+def generatedPrivateFirmwareAssets = layout.buildDirectory.dir("generated/privateFirmwareAssets")
+def privateFirmwareFiles = [
+    [name: "PSVUPDAT.PUP", size: 133_834_240L, sha256: "6ef6dc8da6db026f28647713e473486d770087a605c52a8d751bfca7478386cf"],
+    [name: "PSP2UPDAT_FONT.PUP", size: 56_768_512L, sha256: "f372d306a7f2711125bea29aa75cbcb1eb19724e9648478fba07b8d655b37344"],
+    [name: "PSP2UPDAT_PREINST.PUP", size: 128_798_720L, sha256: "339d1439eb329cfbd1a936f0a1563458e0555ef52975486b2844e24b6049e33e"]
+]
+
+def preparePrivateFirmwareAssets = tasks.register("preparePrivateFirmwareAssets") {
+    inputs.files(privateFirmwareFiles.collect { new File(privateFirmwareSourceDir, it.name) })
+    outputs.dir(generatedPrivateFirmwareAssets)
+
+    doLast {
+        File outputRoot = generatedPrivateFirmwareAssets.get().asFile
+        project.delete(outputRoot)
+        File outputDir = new File(outputRoot, "private-firmware")
+        if (!outputDir.mkdirs() && !outputDir.isDirectory()) {
+            throw new GradleException("Could not create generated private-firmware assets directory.")
+        }
+
+        privateFirmwareFiles.each { firmware ->
+            File source = new File(privateFirmwareSourceDir, firmware.name)
+            if (!source.isFile()) {
+                throw new GradleException(
+                    "Missing ${firmware.name} in ${privateFirmwareSourceDir}. " +
+                    "No PUP has been deleted; add the original file locally and retry."
+                )
+            }
+            if (source.length() != firmware.size) {
+                throw new GradleException(
+                    "${firmware.name} has ${source.length()} bytes; expected ${firmware.size}. " +
+                    "The source file is preserved and will not be modified."
+                )
+            }
+
+            def digest = java.security.MessageDigest.getInstance("SHA-256")
+            source.withInputStream { input ->
+                byte[] buffer = new byte[1024 * 1024]
+                int count
+                while ((count = input.read(buffer)) >= 0) {
+                    if (count > 0) digest.update(buffer, 0, count)
+                }
+            }
+            String actualHash = digest.digest().encodeHex().toString()
+            if (!actualHash.equalsIgnoreCase(firmware.sha256)) {
+                throw new GradleException(
+                    "SHA-256 mismatch for ${firmware.name}. " +
+                    "The source file is preserved; refusing to package an unverified PUP."
+                )
+            }
+
+            java.nio.file.Files.copy(
+                source.toPath(),
+                new File(outputDir, firmware.name).toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING
+            )
+        }
+    }
+}
 
 android {
 	namespace = "org.vita3k.emulator"
@@ -35,6 +105,7 @@ android {
 		versionCode = 23
 		versionName = "0.2.3"
 		buildConfigField "boolean", "PRIVATE_FIRMWARE_BUNDLE_ENABLED", privateFirmwareBundleEnabled.toString()
+		buildConfigField "boolean", "PRIVATE_FIRMWARE_ASSETS_EMBEDDED", embedPrivateFirmwareEnabled.toString()
 
 		ndk {
 			// Phone-focused build for 64-bit ARM devices (e.g. Helio G70/G88).
@@ -114,6 +185,11 @@ android {
 		}
 	}
 
+	androidResources {
+		// Keep large PUP payloads uncompressed so Android can stream them efficiently.
+		noCompress += ['pup', 'PUP']
+	}
+
 	lint {
 		abortOnError = false
 		checkReleaseBuilds = false
@@ -123,6 +199,14 @@ android {
 			useLegacyPackaging = true
 		}
 	}
+}
+
+if (embedPrivateFirmwareEnabled) {
+    // Bundled binaries are sourced from the developer's local/private directory only.
+    android.sourceSets.main.assets.srcDir(generatedPrivateFirmwareAssets)
+    tasks.named("preBuild").configure {
+        dependsOn(preparePrivateFirmwareAssets)
+    }
 }
 
 dependencies {
