@@ -54,7 +54,7 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
 
   private int mOverlayMask = 0;
   private boolean mIsInEditMode = false;
-  private boolean mAutoHideEnabled = true;
+  private boolean mAutoHideEnabled = false;
   private boolean mAllowVirtualController = true;
   private boolean mControllerAttached = false;
   private InputOverlayDrawableButton mButtonBeingConfigured;
@@ -63,7 +63,7 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
   private float mScale = 1.0f;
   private int mOpacity = 100;
   private OverlayLayout mLayout;
-  private boolean mAttackOnTitanLayout = false;
+  private boolean mAttackOnTitanLayout = true;
 
   // last Time the screen was touched
   private long mlastTouchTime;
@@ -1006,7 +1006,10 @@ public final class InputOverlay extends SurfaceView implements OnTouchListener
 
   public void refreshOverlayScope(String scopeId)
   {
-    boolean attackOnTitan = isAttackOnTitanScope(scopeId);
+    // This application variant only accepts Attack on Titan title IDs. Keep its
+    // themed HUD visible while the native title ID is still being announced.
+    boolean attackOnTitan = scopeId == null || scopeId.trim().isEmpty()
+            || isAttackOnTitanScope(scopeId);
     boolean themeChanged = attackOnTitan != mAttackOnTitanLayout;
     mAttackOnTitanLayout = attackOnTitan;
     setAutoHideEnabled(!attackOnTitan);
