@@ -119,9 +119,10 @@ fun AppsListScreen(
     onInstallFirmware: () -> Unit = {}
 ) {
     if (singleGameMode) {
-        val focusedGame = remember(apps) {
-            apps.firstOrNull { AttackOnTitanGame.matches(it.titleId) }
-        }
+        // Apps is backed by a mutable SnapshotStateList whose instance remains
+        // stable while its contents change. Read it directly so a completed import
+        // cannot leave this dashboard stuck showing the import prompt.
+        val focusedGame = apps.firstOrNull { AttackOnTitanGame.matches(it.titleId) }
         AttackOnTitanDashboard(
             initialized = initialized,
             loading = loading,
