@@ -2,7 +2,7 @@ name: Build CI
 
 # Keep the newest run for each branch; newer pushes supersede older CI runs.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}
   cancel-in-progress: true
 
 on:
