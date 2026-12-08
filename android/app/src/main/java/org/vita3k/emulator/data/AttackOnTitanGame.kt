@@ -5,6 +5,7 @@ import java.io.File
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Locale
 import java.util.zip.ZipFile
 
 /**
@@ -23,7 +24,7 @@ internal object AttackOnTitanGame {
     )
 
     fun matches(titleId: String?): Boolean =
-        titleId != null && titleId.uppercase() in titleIds
+        titleId?.trim()?.uppercase(Locale.ROOT) in titleIds
 
     /**
      * Returns the embedded Vita TITLE_ID or null when the archive has no readable
