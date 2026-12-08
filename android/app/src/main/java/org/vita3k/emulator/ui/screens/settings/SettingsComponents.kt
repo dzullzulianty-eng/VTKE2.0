@@ -65,7 +65,7 @@ private val TileShape = RoundedCornerShape(20.dp)
 @Composable
 internal fun settingsFilterChipColors() = FilterChipDefaults.filterChipColors(
     containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
-    selectedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.94f),
     selectedLabelColor = MaterialTheme.colorScheme.primary,
     selectedLeadingIconColor = MaterialTheme.colorScheme.primary
 )
