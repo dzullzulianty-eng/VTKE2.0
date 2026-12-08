@@ -256,7 +256,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
         changeStorageFolder(defaultStoragePath, onStorageChanged)
     }
 
-    fun resetToDefaults() {
+    fun resetToDefaults(onReset: (() -> Unit)? = null) {
         viewModelScope.launch {
             try {
                 val defaults = withContext(Dispatchers.IO) {
@@ -269,6 +269,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
                 customDriverLoadStatus = defaults.customDriverLoadStatus
                 availableCameras = defaults.availableCameras
                 availableAdhocAddresses = defaults.availableAdhocAddresses
+                onReset?.invoke()
                 operationResult = SettingsOperationResult(
                     str(R.string.settings_reset_defaults_done),
                     false
@@ -276,6 +277,7 @@ class SettingsViewModel(application: Application) : AndroidViewModel(application
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
+                AndroidDiagnostics.recordError("SETTINGS_RESET_DEFAULTS_FAILED", e)
                 operationResult = SettingsOperationResult(
                     str(R.string.install_error_generic, e.message ?: ""),
                     true
