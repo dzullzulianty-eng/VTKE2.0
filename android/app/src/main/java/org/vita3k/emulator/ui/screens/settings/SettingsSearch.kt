@@ -187,6 +187,6 @@ internal fun SettingsSearchResults(
 private fun normalizeSettingsSearchToken(value: String): String {
     return value
         .lowercase()
-        .replace(Regex("[^a-z0-9]+"), " ")
+        .replace(Regex("[^\\p{L}\\p{N}]+"), " ")
         .trim()
 }
