@@ -381,12 +381,18 @@ bool VKState::init() {
 bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &config) {
 #ifdef __ANDROID__
     const bool custom_driver_requested = !config.current_config.custom_driver_name.empty();
+    const bool custom_driver_supported = custom_driver_requested && android_driver::is_default_device_adreno();
+    if (custom_driver_requested && !custom_driver_supported) {
+        LOG_WARN("Ignoring custom Android driver {} because the system Vulkan device is not a supported Adreno GPU",
+            config.current_config.custom_driver_name);
+    }
 #endif
 
     // Create Instance
     {
 #if defined(__ANDROID__) && defined(USE_ADRENO_TOOLS)
-        PFN_vkGetInstanceProcAddr vk_get_instance_proc_addr = android_driver::resolve_vk_get_instance_proc_addr(config.current_config.custom_driver_name);
+        PFN_vkGetInstanceProcAddr vk_get_instance_proc_addr = android_driver::resolve_vk_get_instance_proc_addr(
+            custom_driver_supported ? config.current_config.custom_driver_name : std::string{});
         if (!vk_get_instance_proc_addr)
             return false;
 
@@ -611,7 +617,7 @@ bool VKState::create(std::unique_ptr<renderer::State> &state, const Config &conf
             vk::to_string(rgba4_features), vk::to_string(rgba4_result));
 
 #ifdef __ANDROID__
-        if (custom_driver_requested) {
+        if (custom_driver_supported) {
             if (android_driver::is_custom_driver_loaded(
                     config.current_config.custom_driver_name,
                     physical_device_properties.vendorID,
