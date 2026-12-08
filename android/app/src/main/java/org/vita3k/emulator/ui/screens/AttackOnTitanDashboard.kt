@@ -17,7 +17,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,12 +25,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import org.vita3k.emulator.data.AppInfo
 import org.vita3k.emulator.data.FirmwareInstallState
 
@@ -51,210 +47,179 @@ internal fun AttackOnTitanDashboard(
     val secondaryText = Color(0xFFB7C0C7)
     val accent = Color(0xFFB65A43)
     val hasFirmware = firmwareInstallState.hasRequiredComponents
+    val gameIsInstalled = app != null
 
     Scaffold(
         containerColor = background,
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = "ATTACK ON TITAN",
-                        fontWeight = FontWeight.Bold
+            // After a successful import, the launch screen intentionally contains
+            // only the PLAY GAME action. Keep the app title on the import screen.
+            if (!gameIsInstalled) {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "ATTACK ON TITAN",
+                            fontWeight = FontWeight.Bold
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = background,
+                        titleContentColor = primaryText
                     )
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = background,
-                    titleContentColor = primaryText
                 )
-            )
+            }
         }
     ) { contentPadding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(contentPadding)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 18.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = surface
+        if (gameIsInstalled) {
+            // Minimal post-import dashboard: no guide, game metadata, re-import
+            // action, firmware panel, or other secondary content.
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(contentPadding)
+                    .padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Button(
+                    onClick = { app?.let(onLaunch) },
+                    enabled = hasFirmware,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = accent,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    when {
-                        loading -> {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(22.dp),
-                                    strokeWidth = 2.dp
-                                )
+                    Text("PLAY GAME", fontWeight = FontWeight.Bold)
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(contentPadding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = surface
+                ) {
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        when {
+                            loading -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(22.dp),
+                                        strokeWidth = 2.dp
+                                    )
+                                    Text(
+                                        "Sedang memeriksa game…",
+                                        color = primaryText,
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                            }
+
+                            !initialized -> {
                                 Text(
-                                    "Sedang memeriksa game…",
-                                    color = primaryText,
+                                    "Emulator belum siap. Tutup dan buka kembali aplikasi, lalu coba lagi.",
+                                    color = secondaryText,
                                     style = MaterialTheme.typography.bodyMedium
                                 )
                             }
-                        }
 
-                        !initialized -> {
-                            Text(
-                                "Emulator belum siap. Tutup dan buka kembali aplikasi, lalu coba lagi.",
-                                color = secondaryText,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        }
-
-                        app == null -> {
-                            Text(
-                                "IMPORT GAME",
-                                color = primaryText,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                "Pilih satu file ZIP berisi dump game Attack on Titan PS Vita milik Anda yang sudah didekripsi.",
-                                color = secondaryText,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            Button(
-                                onClick = onImportGameZip,
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = accent,
-                                    contentColor = Color.White
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
+                            else -> {
                                 Text(
-                                    "IMPORT ATTACK ON TITAN ZIP",
+                                    "IMPORT GAME",
+                                    color = primaryText,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold
                                 )
-                            }
-                        }
-
-                        else -> {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                app.iconFile?.let { iconFile ->
-                                    AsyncImage(
-                                        model = iconFile,
-                                        contentDescription = "Ikon Attack on Titan",
-                                        modifier = Modifier
-                                            .size(58.dp)
-                                            .clip(RoundedCornerShape(10.dp)),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                }
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                Text(
+                                    "Pilih satu file ZIP berisi dump game Attack on Titan PS Vita milik Anda yang sudah didekripsi.",
+                                    color = secondaryText,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Button(
+                                    onClick = onImportGameZip,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = accent,
+                                        contentColor = Color.White
+                                    ),
+                                    shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Text(
-                                        "ATTACK ON TITAN",
-                                        color = primaryText,
-                                        style = MaterialTheme.typography.titleMedium,
+                                        "IMPORT ATTACK ON TITAN ZIP",
                                         fontWeight = FontWeight.Bold
                                     )
-                                    Text(
-                                        "Title ID: ${app.titleId}",
-                                        color = secondaryText,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
                                 }
-                            }
-
-                            Button(
-                                onClick = { onLaunch(app) },
-                                enabled = hasFirmware,
-                                modifier = Modifier.fillMaxWidth(),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = accent,
-                                    contentColor = Color.White
-                                ),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("MAIN GAME", fontWeight = FontWeight.Bold)
-                            }
-                            if (!hasFirmware) {
-                                Text(
-                                    "Firmware PS Vita harus selesai dipasang sebelum game dapat dijalankan.",
-                                    color = secondaryText,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                            OutlinedButton(
-                                onClick = onImportGameZip,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
-                            ) {
-                                Text("IMPORT ULANG GAME ZIP")
                             }
                         }
                     }
                 }
-            }
 
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = surface
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    color = surface
                 ) {
-                    Text(
-                        "CARA MENYIAPKAN FILE GAME",
-                        color = primaryText,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "1. Siapkan dump Attack on Titan PS Vita milik Anda sendiri dalam format NoNpDrm yang sudah didekripsi.",
-                        color = secondaryText,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        "2. Buka file arsip game menggunakan ZArchiver, lalu pilih Ekstrak. Tunggu sampai proses ekstrak selesai.",
-                        color = secondaryText,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        "3. Gunakan folder dump NoNpDrm Attack on Titan hasil ekstrak. Jangan mencampurnya dengan folder game, update, atau DLC lain.",
-                        color = secondaryText,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        "4. Di ZArchiver, pilih folder game hasil ekstrak tersebut, lalu kompres menjadi satu file ZIP. Pastikan folder sce_sys dan file sce_sys/param.sfo tetap berada di dalam ZIP.",
-                        color = secondaryText,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        "5. Tunggu sampai proses kompres selesai sepenuhnya. Jangan mengganti nama atau memindahkan file saat proses masih berjalan.",
-                        color = secondaryText,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        "6. Kembali ke aplikasi, tekan IMPORT ATTACK ON TITAN ZIP, lalu pilih file ZIP yang baru dibuat.",
-                        color = secondaryText,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        "Aplikasi akan memeriksa param.sfo dan Title ID wilayah game sebelum memulai pemasangan. Gunakan hanya dump milik sendiri yang diperoleh secara sah.",
-                        color = Color(0xFF929EA7),
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Column(
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            "CARA MENYIAPKAN FILE GAME",
+                            color = primaryText,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "1. Siapkan dump Attack on Titan PS Vita milik Anda sendiri dalam format NoNpDrm yang sudah didekripsi.",
+                            color = secondaryText,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "2. Buka arsip game menggunakan ZArchiver, lalu pilih Ekstrak. Tunggu sampai proses ekstrak selesai.",
+                            color = secondaryText,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "3. Gunakan folder dump NoNpDrm Attack on Titan hasil ekstrak. Jangan mencampurnya dengan folder update atau DLC.",
+                            color = secondaryText,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "4. Di ZArchiver, pilih folder game hasil ekstrak, lalu kompres menjadi satu file ZIP. Pastikan folder sce_sys dan file sce_sys/param.sfo tetap berada di dalam ZIP.",
+                            color = secondaryText,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "5. Tunggu sampai proses kompres selesai sepenuhnya.",
+                            color = secondaryText,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Text(
+                            "6. Kembali ke aplikasi, tekan IMPORT ATTACK ON TITAN ZIP, lalu pilih file ZIP yang baru dibuat.",
+                            color = secondaryText,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            "Aplikasi akan memeriksa param.sfo dan Title ID wilayah game sebelum memulai pemasangan. Gunakan hanya dump milik sendiri yang diperoleh secara sah.",
+                            color = Color(0xFF929EA7),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
                 }
             }
         }
