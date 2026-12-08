@@ -65,9 +65,11 @@ internal object SettingsRepository {
             "The emulator core is not initialized; settings were not saved."
         }
 
-        val restartRequiredSettings = RestartRequiredSetting.fromNative(
-            NativeLib.saveSettings(effectiveTitleId, config)
-        )
+        val nativeSaveResult = NativeLib.saveSettings(effectiveTitleId, config)
+        check(nativeSaveResult.none { it < 0 }) {
+            "Vita3K could not write the settings file. Check available storage and file access."
+        }
+        val restartRequiredSettings = RestartRequiredSetting.fromNative(nativeSaveResult)
         val hasCustomConfig = routeTitleId != null && NativeLib.hasCustomConfig(routeTitleId)
 
         // JNI reports restart requirements, not a save-success boolean. For a
