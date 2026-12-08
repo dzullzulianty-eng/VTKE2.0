@@ -262,7 +262,7 @@ bool save_custom_config(const Config::CurrentConfig &cc, const fs::path &config_
     std::error_code directory_error;
     fs::create_directories(dir, directory_error);
     if (directory_error) {
-        LOG_ERROR("Failed to create custom config directory {}: {}", dir, directory_error.message());
+        LOG_ERROR("Failed to create custom config directory: {}", directory_error.message());
         return false;
     }
 
