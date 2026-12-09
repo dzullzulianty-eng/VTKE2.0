@@ -30,3 +30,11 @@ TEST(ThumbBlxEncoding, reconstructsI1AndI2AsSingleBits) {
 TEST(ThumbBlxEncoding, encodesSignBitInFirstHalfword) {
     EXPECT_EQ(arm::encode_thumb_inst(arm::Instruction::BLX, 0x01000000U, 0), 0xF400C000U);
 }
+
+TEST(ThumbReturnTrampoline, onlyTheSyntheticWfiReturnsFromKernelCalls) {
+    constexpr uint32_t return_pc = 0x1001U;
+    EXPECT_TRUE(arm::is_thumb_return_trampoline_wfi(0x1002U, return_pc, true));
+    EXPECT_FALSE(arm::is_thumb_return_trampoline_wfi(0x2002U, return_pc, true));
+    EXPECT_FALSE(arm::is_thumb_return_trampoline_wfi(0x1002U, return_pc, false));
+    EXPECT_FALSE(arm::is_thumb_return_trampoline_wfi(0x1002U, 0x1000U, true));
+}
