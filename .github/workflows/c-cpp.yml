@@ -355,6 +355,12 @@ jobs:
           echo "ARTIFACT_NAME=vita3k-$(git rev-parse --short HEAD)-android" >> "$GITHUB_ENV"
           echo "ARTIFACT_DIR=artifacts/vita3k-$(git rev-parse --short HEAD)-android" >> "$GITHUB_ENV"
 
+      - name: Audit HLE export coverage
+        run: |
+          mkdir -p "$ARTIFACT_DIR"
+          python3 -m unittest tools.tests.test_audit_hle_exports
+          python3 tools/audit_hle_exports.py --root vita3k/modules --format markdown --output "$ARTIFACT_DIR/HLE-EXPORT-AUDIT.md"
+
       - name: Build Android target
         env:
           SIGNING_STORE_PATH: /home/runner/keystore.jks
@@ -364,6 +370,35 @@ jobs:
           VCPKG_ROOT: /usr/local/share/vcpkg
           ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
         run: bash ./.ci/build-android.sh "${{ env.ARTIFACT_DIR }}"
+
+      - name: Smoke test Android dashboard on emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb install -r "${{ env.ARTIFACT_DIR }}/app.apk"
+            PACKAGE_ID="org.vita3k.emulator.debug"
+            if ! adb shell pm path "$PACKAGE_ID" >/dev/null 2>&1; then
+              PACKAGE_ID="org.vita3k.emulator"
+            fi
+            adb logcat -c
+            adb shell monkey -p "$PACKAGE_ID" -c android.intent.category.LAUNCHER 1
+            sleep 15
+            APP_PID="$(adb shell pidof "$PACKAGE_ID" | tr -d '\r')"
+            if [ -z "$APP_PID" ]; then
+              adb logcat -d -t 2500
+              echo "Android dashboard process exited before smoke test completed." >&2
+              exit 1
+            fi
+            CRASH_LOG="$(adb logcat -d -t 2500 | grep -E 'FATAL EXCEPTION|Fatal signal [0-9]+' || true)"
+            if [ -n "$CRASH_LOG" ]; then
+              printf '%s\n' "$CRASH_LOG" >&2
+              exit 1
+            fi
 
       - name: Print Android ccache statistics
         run: ccache -s
