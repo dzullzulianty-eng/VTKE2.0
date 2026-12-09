@@ -76,6 +76,12 @@ if(WAYLAND_FOUND)
 	target_include_directories(renderer PRIVATE ${WAYLAND_INCLUDE_DIRS})
 endif()
 
+if(NOT ANDROID)
+    add_executable(renderer-texture-layout-tests tests/texture_layout_tests.cpp)
+    target_link_libraries(renderer-texture-layout-tests PRIVATE renderer googletest)
+    add_test(NAME renderer-texture-layout COMMAND renderer-texture-layout-tests)
+endif()
+
 if ("${CMAKE_CXX_COMPILER_ID}" MATCHES "Clang")
 	# silence all vma warnings
 	target_compile_options(renderer PRIVATE "-Wno-nullability-completeness")
