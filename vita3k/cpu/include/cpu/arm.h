@@ -59,6 +59,12 @@ inline constexpr uint32_t CP15 = 15;
 // condition. A 32-bit Thumb encoding has its first halfword in the high bits.
 inline constexpr uint16_t THUMB_NOP = 0xBF00;
 inline constexpr uint16_t THUMB_WFI = 0xBF30;
+// Kernel return trampoline is a Thumb NOP followed by WFI.
+inline constexpr uint32_t THUMB_RETURN_WFI_OFFSET = sizeof(uint16_t);
+constexpr bool is_thumb_return_trampoline_wfi(uint32_t pc, uint32_t return_pc, bool thumb_mode) {
+    return thumb_mode && (return_pc & THUMB_BIT) != 0
+        && pc == ((return_pc & ~THUMB_BIT) + THUMB_RETURN_WFI_OFFSET);
+}
 inline constexpr uint16_t THUMB_BKPT = 0xBE00;
 inline constexpr uint16_t THUMB_BX = 0x4700;
 inline constexpr uint16_t THUMB_MOV_IMM = 0x2000;
