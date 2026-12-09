@@ -667,8 +667,16 @@ std::optional<TextureLookupResult> VKSurfaceCache::retrieve_color_surface_as_tex
     if (std::max(bytes_per_pixel_requested, bytes_per_pixel_in_store) % std::min(bytes_per_pixel_requested, bytes_per_pixel_in_store) != 0)
         return std::nullopt;
 
-    // TODO: this is true only for linear textures (and also kind of for tiled textures) (and in this case start_x = 0),
-    // for swizzled textures this is different
+    // Byte deltas cannot be converted to (x,y) with the linear stride formula for swizzled
+    // or tiled surfaces. Until the inverse address mapping is available, only reuse a
+    // non-linear cache entry for an exact full-surface match; otherwise fall back to guest
+    // memory decoding instead of sampling a wrongly cropped image.
+    if (info.tiling != SurfaceTiling::Linear
+        && (address != ite->first
+            || static_cast<uint32_t>(width) * state.res_multiplier != info.width
+            || static_cast<uint32_t>(height) * state.res_multiplier != info.height))
+        return std::nullopt;
+
     const uint32_t data_delta = address - ite->first;
     uint32_t start_sourced_line = static_cast<uint32_t>((data_delta / stride_bytes) * state.res_multiplier);
     uint32_t start_x = static_cast<uint32_t>((data_delta % stride_bytes) / bytes_per_pixel_requested * state.res_multiplier);
