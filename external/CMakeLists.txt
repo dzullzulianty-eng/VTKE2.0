@@ -429,11 +429,8 @@ if(XXH_X86DISPATCH_ALLOW_AVX)
 	target_compile_definitions(xxhash PRIVATE XXH_X86DISPATCH_ALLOW_AVX)
 endif()
 
-# Tracy is a development profiler. Release builds must not link it, even
-# when the same CMake cache was previously configured for RelWithDebInfo.
-if(CMAKE_BUILD_TYPE STREQUAL "Release")
-	set(TRACY_ENABLE_ON_CORE_COMPONENTS OFF)
-else()
+# Tracy is a development profiler and is only built for non-Release configurations.
+if(NOT (CMAKE_BUILD_TYPE STREQUAL "Release"))
 	option(TRACY_ENABLE_ON_CORE_COMPONENTS
 		"Enable and require Tracy to compile core components such as the renderer, shader recompiler and
 			HLE modules"
