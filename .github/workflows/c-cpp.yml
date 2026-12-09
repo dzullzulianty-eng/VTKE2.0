@@ -369,6 +369,7 @@ jobs:
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           VCPKG_ROOT: /usr/local/share/vcpkg
           ANDROID_NDK_HOME: ${{ env.ANDROID_NDK_HOME }}
+          ANDROID_BUILD_TYPE: Release
         run: bash ./.ci/build-android.sh "${{ env.ARTIFACT_DIR }}"
 
       - name: Smoke test Android dashboard on emulator
@@ -380,7 +381,8 @@ jobs:
           disable-animations: true
           script: |
             set -euo pipefail
-            adb install -r "${{ env.ARTIFACT_DIR }}/app.apk"
+            # Use the emulator-only x86_64 split. The published app.apk is ARM64 for phones.
+            adb install -r "${{ env.ARTIFACT_DIR }}/app-x86_64.apk"
             PACKAGE_ID="org.vita3k.emulator.debug"
             if ! adb shell pm path "$PACKAGE_ID" >/dev/null 2>&1; then
               PACKAGE_ID="org.vita3k.emulator"
@@ -399,6 +401,9 @@ jobs:
               printf '%s\n' "$CRASH_LOG" >&2
               exit 1
             fi
+
+      - name: Remove emulator-only APK from phone release artifact
+        run: rm -f "${{ env.ARTIFACT_DIR }}/app-x86_64.apk"
 
       - name: Print Android ccache statistics
         run: ccache -s
