@@ -385,6 +385,9 @@ uint32_t encode_morton(uint16_t x, uint16_t y, uint16_t width, uint16_t height) 
 }
 
 void swizzled_texture_to_linear_texture(uint8_t *dest, const uint8_t *src, uint16_t width, uint16_t height, uint8_t bits_per_pixel) {
+    if (width == 0 || height == 0 || dest == nullptr || src == nullptr)
+        return;
+
     const uint32_t pixel_count = static_cast<uint32_t>(width) * height;
     if (bits_per_pixel == 4) {
         std::memset(dest, 0, (pixel_count + 1) / 2);
@@ -432,6 +435,9 @@ void swizzled_texture_to_linear_texture(uint8_t *dest, const uint8_t *src, uint1
 }
 
 void tiled_texture_to_linear_texture(uint8_t *dest, const uint8_t *src, uint16_t width, uint16_t height, uint8_t bits_per_pixel) {
+    if (width == 0 || height == 0 || dest == nullptr || src == nullptr)
+        return;
+
     // 32x32 blocks are stored in row-major order inside each tile.
     const uint32_t width_in_tiles = (width + 31) >> 5;
     if (bits_per_pixel == 4) {
