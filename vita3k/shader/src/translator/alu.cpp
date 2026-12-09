@@ -639,7 +639,8 @@ bool USSETranslatorVisitor::v16nmad(
     Imm3 op2,
     Imm6 src1_n,
     Imm6 src2_n) {
-    // TODO
+    // V16NMAD and V32NMAD share the same operand fields. The instruction's format bit
+    // is retained in m_instr and v32nmad selects the F16 opcode/type table when it is clear.
     return v32nmad(pred, skipinv, src1_swiz_10_11, syncstart, dest_bank_ext, src1_swiz_9, src1_bank_ext, src2_bank_ext, src2_swiz, nosched, dest_mask, src1_mod, src2_mod, src1_swiz_7_8, dest_bank_sel, src1_bank_sel, src2_bank_sel, dest_n, src1_swiz_0_6, op2, src1_n, src2_n);
 }
 
