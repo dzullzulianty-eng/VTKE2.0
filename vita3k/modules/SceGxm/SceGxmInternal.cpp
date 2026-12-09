@@ -53,12 +53,14 @@ EXPORT(int, sceGxmIsInitializationInternal) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, sceGxmMapFragmentUsseMemoryInternal) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceGxmMapFragmentUsseMemoryInternal, Ptr<void> base, uint32_t size, uint32_t *offset) {
+    TRACY_FUNC(sceGxmMapFragmentUsseMemoryInternal, base, size, offset);
+    return CALL_EXPORT(sceGxmMapFragmentUsseMemory, base, size, offset);
 }
 
-EXPORT(int, sceGxmMapVertexUsseMemoryInternal) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceGxmMapVertexUsseMemoryInternal, Ptr<void> base, uint32_t size, uint32_t *offset) {
+    TRACY_FUNC(sceGxmMapVertexUsseMemoryInternal, base, size, offset);
+    return CALL_EXPORT(sceGxmMapVertexUsseMemory, base, size, offset);
 }
 
 EXPORT(int, sceGxmRenderingContextIsWithinSceneInternal) {
@@ -73,10 +75,12 @@ EXPORT(int, sceGxmSetInitializeParamInternal) {
     return UNIMPLEMENTED();
 }
 
-EXPORT(int, sceGxmUnmapFragmentUsseMemoryInternal) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceGxmUnmapFragmentUsseMemoryInternal, void *base) {
+    TRACY_FUNC(sceGxmUnmapFragmentUsseMemoryInternal, base);
+    return CALL_EXPORT(sceGxmUnmapFragmentUsseMemory, base);
 }
 
-EXPORT(int, sceGxmUnmapVertexUsseMemoryInternal) {
-    return UNIMPLEMENTED();
+EXPORT(int, sceGxmUnmapVertexUsseMemoryInternal, void *base) {
+    TRACY_FUNC(sceGxmUnmapVertexUsseMemoryInternal, base);
+    return CALL_EXPORT(sceGxmUnmapVertexUsseMemory, base);
 }
