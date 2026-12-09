@@ -427,7 +427,8 @@ elseif(ANDROID)
 	)
 endif()
 
-if(TRACY_ENABLE_ON_CORE_COMPONENTS)
-	# Enable Tracy profiling on the main compilation target
+# Do not link the development profiler into Release, even if a CMake cache
+# retains TRACY_ENABLE_ON_CORE_COMPONENTS from a prior debug configuration.
+if(TRACY_ENABLE_ON_CORE_COMPONENTS AND NOT CMAKE_BUILD_TYPE STREQUAL "Release")
 	target_link_libraries(vita3k PRIVATE tracy)
 endif()
