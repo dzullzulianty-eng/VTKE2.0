@@ -45,14 +45,16 @@ uint32_t encode_arm_inst(Instruction type, uint32_t immed, uint16_t reg) {
     }
 }
 
+// Encode a signed, byte-addressed PC-relative displacement for Thumb-2 BLX (T2).
+// imm32 = SignExtend(S:I1:I2:imm10H:imm10L:'00', 32).
 inline static uint32_t encode_thumb_blx(uint32_t immed) {
-    const uint32_t S = (immed & 0x80000000) >> 31;
-    const uint32_t I1 = (immed & 0x800000) >> 22;
-    const uint32_t I2 = (immed & 0x400000) >> 21;
-    const uint32_t immhi = (immed & 0x3ff000) >> 11;
-    const uint32_t immlo = (immed & 0xffc) >> 2;
-    const uint32_t J1 = ~I1 ^ S;
-    const uint32_t J2 = ~I2 ^ S;
+    const uint32_t S = (immed >> 24) & 1U;
+    const uint32_t I1 = (immed >> 23) & 1U;
+    const uint32_t I2 = (immed >> 22) & 1U;
+    const uint32_t immhi = (immed >> 12) & 0x3FFU;
+    const uint32_t immlo = (immed >> 2) & 0x3FFU;
+    const uint32_t J1 = (~(I1 ^ S)) & 1U;
+    const uint32_t J2 = (~(I2 ^ S)) & 1U;
     return THUMB_BLX_IMM | (S << 26) | (immhi << 16) | (J1 << 13) | (J2 << 11) | (immlo << 1);
 }
 
