@@ -27,3 +27,9 @@ if(TRACY_ENABLE_ON_CORE_COMPONENTS)
 	target_link_libraries(shader PRIVATE tracy)
 endif()
 
+if(NOT ANDROID)
+    add_executable(shader-usse-tests tests/usse_predicate_tests.cpp)
+    target_link_libraries(shader-usse-tests PRIVATE shader googletest)
+    add_test(NAME shader-usse COMMAND shader-usse-tests)
+endif()
+
