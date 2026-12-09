@@ -31,15 +31,55 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 
 class ArmDynarmicCP15 : public Dynarmic::A32::Coprocessor {
 public:
     using CoprocReg = Dynarmic::A32::CoprocReg;
 
+    // Cortex-A9 CP15 identification registers. MIDR is the r0p0 baseline; the remaining
+    // reset values follow the Cortex-A9 Technical Reference Manual. The exact MIDR revision
+    // should be replaced if the target Vita silicon revision is established.
+    uint32_t id_midr = 0x410FC090U;
+    uint32_t id_ctr = 0x83338003U;
+    uint32_t id_tcmtr = 0;
+    uint32_t id_tlbtr = 0;
+    uint32_t id_mpidr = 0x80000000U;
+    uint32_t id_revidr = 0;
+    uint32_t id_pfr0 = 0x00001231U;
+    uint32_t id_pfr1 = 0x00000011U;
+    uint32_t id_dfr0 = 0x00010444U;
+    uint32_t id_afr0 = 0;
+    uint32_t id_mmfr0 = 0x00100103U;
+    uint32_t id_mmfr1 = 0x20000000U;
+    uint32_t id_mmfr2 = 0x01230000U;
+    uint32_t id_mmfr3 = 0x00102111U;
+    uint32_t id_isar0 = 0x00101111U;
+    uint32_t id_isar1 = 0x13112111U;
+    uint32_t id_isar2 = 0x21232041U;
+    uint32_t id_isar3 = 0x11112131U;
+    uint32_t id_isar4 = 0x00011142U;
+    uint32_t id_clidr = 0x09000003U;
+    uint32_t id_aidr = 0;
+
+    // Writable CP15 state. TTBR/TTBCR and fault registers are retained for guest-visible
+    // MRC/MCR consistency. They do not yet drive ARM short-descriptor page-table walks;
+    // guest memory continues to use Vita3K's flat guest-address backing.
     uint32_t tpidruro = 0;
     uint32_t tpidrurw = 0;
+    uint32_t tpidrprw = 0;
     uint32_t sctlr = 0;
+    uint32_t actlr = 0;
+    uint32_t cpacr = 0;
+    uint32_t ttbr0 = 0;
+    uint32_t ttbr1 = 0;
+    uint32_t ttbcr = 0;
     uint32_t dacr = 0;
+    uint32_t dfsr = 0;
+    uint32_t ifsr = 0;
+    uint32_t dfar = 0;
+    uint32_t ifar = 0;
+    uint32_t vbar = 0;
 
     std::optional<Callback> CompileInternalOperation(bool two, unsigned opc1, CoprocReg CRd,
         CoprocReg CRn, CoprocReg CRm,
@@ -47,20 +87,38 @@ public:
         return std::nullopt;
     }
 
-    // MCR p15, 0, Rt, CRn, c0, opc2 for TPIDRURO (c13, 3), TPIDRURW (c13, 2), SCTLR (c1, 0) and DACR (c3, 0)
     CallbackOrAccessOneWord CompileSendOneWord(bool two, unsigned opc1, CoprocReg CRn,
         CoprocReg CRm, unsigned opc2) override {
-        if (opc1 == 0 && CRm == CoprocReg::C0) {
-            if (CRn == CoprocReg::C13 && opc2 == 3)
-                return &tpidruro;
-            if (!two && CRn == CoprocReg::C13 && opc2 == 2)
-                return &tpidrurw;
-            if (!two && CRn == CoprocReg::C1 && opc2 == 0)
-                return &sctlr;
-            if (!two && CRn == CoprocReg::C3 && opc2 == 0)
+        if (!two && opc1 == 0 && CRm == CoprocReg::C0) {
+            if (CRn == CoprocReg::C1) {
+                if (opc2 == 0) return &sctlr;
+                if (opc2 == 1) return &actlr;
+                if (opc2 == 2) return &cpacr;
+            }
+            if (CRn == CoprocReg::C2) {
+                if (opc2 == 0) return &ttbr0;
+                if (opc2 == 1) return &ttbr1;
+                if (opc2 == 2) return &ttbcr;
+            }
+            if (CRn == CoprocReg::C3 && opc2 == 0)
                 return &dacr;
+            if (CRn == CoprocReg::C5) {
+                if (opc2 == 0) return &dfsr;
+                if (opc2 == 1) return &ifsr;
+            }
+            if (CRn == CoprocReg::C6) {
+                if (opc2 == 0) return &dfar;
+                if (opc2 == 2) return &ifar;
+            }
+            if (CRn == CoprocReg::C12 && opc2 == 0)
+                return &vbar;
+            if (CRn == CoprocReg::C13) {
+                if (opc2 == 2) return &tpidrurw;
+                if (opc2 == 3) return &tpidruro;
+                if (opc2 == 4) return &tpidrprw;
+            }
         }
-        LOG_WARN("Unhandled CP15 MCR or MRC: two={} opc1={} CRn={} CRm={} opc2={}", two, opc1, static_cast<int>(CRn), static_cast<int>(CRm), opc2);
+        LOG_WARN("Unhandled CP15 MCR: two={} opc1={} CRn={} CRm={} opc2={}", two, opc1, static_cast<int>(CRn), static_cast<int>(CRm), opc2);
         return CallbackOrAccessOneWord{};
     }
 
@@ -68,9 +126,49 @@ public:
         return CallbackOrAccessTwoWords{};
     }
 
-    // MRC reads the same registers
     CallbackOrAccessOneWord CompileGetOneWord(bool two, unsigned opc1, CoprocReg CRn, CoprocReg CRm,
         unsigned opc2) override {
+        if (!two) {
+            if (CRn == CoprocReg::C0 && CRm == CoprocReg::C0 && opc1 == 0) {
+                switch (opc2) {
+                case 0: return &id_midr;
+                case 1: return &id_ctr;
+                case 2: return &id_tcmtr;
+                case 3: return &id_tlbtr;
+                case 5: return &id_mpidr;
+                case 6: return &id_revidr;
+                default: break;
+                }
+            }
+            if (CRn == CoprocReg::C0 && CRm == CoprocReg::C1 && opc1 == 0) {
+                switch (opc2) {
+                case 0: return &id_pfr0;
+                case 1: return &id_pfr1;
+                case 2: return &id_dfr0;
+                case 3: return &id_afr0;
+                case 4: return &id_mmfr0;
+                case 5: return &id_mmfr1;
+                case 6: return &id_mmfr2;
+                case 7: return &id_mmfr3;
+                default: break;
+                }
+            }
+            if (CRn == CoprocReg::C0 && CRm == CoprocReg::C2 && opc1 == 0) {
+                switch (opc2) {
+                case 0: return &id_isar0;
+                case 1: return &id_isar1;
+                case 2: return &id_isar2;
+                case 3: return &id_isar3;
+                case 4: return &id_isar4;
+                default: break;
+                }
+            }
+            if (CRn == CoprocReg::C0 && CRm == CoprocReg::C0 && opc1 == 1) {
+                if (opc2 == 1) return &id_clidr;
+                if (opc2 == 7) return &id_aidr;
+            }
+        }
+        // MRC reads the same writable state that MCR updates.
         return CompileSendOneWord(two, opc1, CRn, CRm, opc2);
     }
 
@@ -242,7 +340,14 @@ public:
             cpu.jit->HaltExecution(HALT_FAULT);
             break;
         case Dynarmic::A32::Exception::WaitForInterrupt:
-            cpu.jit->HaltExecution(HALT_RETURN);
+            // Kernel calls return through a dedicated Thumb NOP+WFI trampoline. Only that
+            // exact WFI is a function return; a guest WFI is a scheduling hint and must not
+            // terminate its thread. The emulator currently has no guest IRQ injection path,
+            // so yield the host worker and continue with the following guest instruction.
+            if (arm::is_thumb_return_trampoline_wfi(pc, cpu.return_pc, cpu.is_thumb_mode()))
+                cpu.jit->HaltExecution(HALT_RETURN);
+            else
+                std::this_thread::yield();
             break;
         case Dynarmic::A32::Exception::PreloadDataWithIntentToWrite:
         case Dynarmic::A32::Exception::PreloadData:
