@@ -16,6 +16,8 @@
 // with this program; if not, write to the Free Software Foundation, Inc.,
 // 51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
+#include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
@@ -383,49 +385,85 @@ uint32_t encode_morton(uint16_t x, uint16_t y, uint16_t width, uint16_t height) 
 }
 
 void swizzled_texture_to_linear_texture(uint8_t *dest, const uint8_t *src, uint16_t width, uint16_t height, uint8_t bits_per_pixel) {
-    if (bits_per_pixel % 8 != 0) {
-        // Don't support yet
+    const uint32_t pixel_count = static_cast<uint32_t>(width) * height;
+    if (bits_per_pixel == 4) {
+        std::memset(dest, 0, (pixel_count + 1) / 2);
+        const uint32_t min = std::min(width, height);
+        const uint32_t k = std::bit_width(min) - 1;
+
+        for (uint32_t i = 0; i < pixel_count; i++) {
+            uint32_t x = decode_morton2_x(i) & (min - 1);
+            uint32_t y = decode_morton2_y(i) & (min - 1);
+            const uint32_t upper_bits = (i >> (2 * k)) << k;
+            if (width >= height)
+                x |= upper_bits;
+            else
+                y |= upper_bits;
+
+            const uint8_t value = static_cast<uint8_t>((src[i >> 1] >> ((i & 1U) * 4U)) & 0xFU);
+            const uint32_t destination_index = y * width + x;
+            const uint8_t shift = static_cast<uint8_t>((destination_index & 1U) * 4U);
+            uint8_t &destination_byte = dest[destination_index >> 1];
+            destination_byte = static_cast<uint8_t>((destination_byte & ~(0xFU << shift)) | (value << shift));
+        }
         return;
     }
 
-    uint8_t bytes_per_pixel = (bits_per_pixel + 7) >> 3;
-    uint32_t min = std::min(width, height);
-    uint32_t k = std::bit_width(min) - 1;
+    if (bits_per_pixel == 0 || bits_per_pixel % 8 != 0) {
+        LOG_ERROR("Unsupported swizzled texture bit depth: {}", bits_per_pixel);
+        return;
+    }
 
-    for (uint32_t i = 0; i < width * static_cast<uint32_t>(height); i++) {
+    const uint8_t bytes_per_pixel = bits_per_pixel / 8;
+    const uint32_t min = std::min(width, height);
+    const uint32_t k = std::bit_width(min) - 1;
+
+    for (uint32_t i = 0; i < pixel_count; i++) {
         uint32_t x = decode_morton2_x(i) & (min - 1);
         uint32_t y = decode_morton2_y(i) & (min - 1);
-        uint32_t upper_bits = (i >> (2 * k)) << k;
-        if (width >= height) {
+        const uint32_t upper_bits = (i >> (2 * k)) << k;
+        if (width >= height)
             x |= upper_bits;
-        } else {
+        else
             y |= upper_bits;
-        }
 
         memcpy(dest + (y * width + x) * bytes_per_pixel, src + i * bytes_per_pixel, bytes_per_pixel);
     }
 }
 
 void tiled_texture_to_linear_texture(uint8_t *dest, const uint8_t *src, uint16_t width, uint16_t height, uint8_t bits_per_pixel) {
-    // 32x32 block is assembled to tiled.
-    if (bits_per_pixel % 8 != 0) {
-        // Don't support yet
+    // 32x32 blocks are stored in row-major order inside each tile.
+    const uint32_t width_in_tiles = (width + 31) >> 5;
+    if (bits_per_pixel == 4) {
+        const uint32_t pixel_count = static_cast<uint32_t>(width) * height;
+        std::memset(dest, 0, (pixel_count + 1) / 2);
+        for (uint16_t y = 0; y < height; y++) {
+            for (uint16_t x = 0; x < width; x++) {
+                const uint32_t texel_offset_in_tile = (x & 0b11111) | ((y & 0b11111) << 5);
+                const uint32_t tile_address = (x >> 5) + width_in_tiles * (y >> 5);
+                const uint32_t source_index = (tile_address << 10) | texel_offset_in_tile;
+                const uint8_t value = static_cast<uint8_t>((src[source_index >> 1] >> ((source_index & 1U) * 4U)) & 0xFU);
+                const uint32_t destination_index = static_cast<uint32_t>(y) * width + x;
+                const uint8_t shift = static_cast<uint8_t>((destination_index & 1U) * 4U);
+                uint8_t &destination_byte = dest[destination_index >> 1];
+                destination_byte = static_cast<uint8_t>((destination_byte & ~(0xFU << shift)) | (value << shift));
+            }
+        }
         return;
     }
 
-    const uint32_t bpp = bits_per_pixel >> 3;
-    const uint32_t width_in_tiles = (width + 31) >> 5;
+    if (bits_per_pixel == 0 || bits_per_pixel % 8 != 0) {
+        LOG_ERROR("Unsupported tiled texture bit depth: {}", bits_per_pixel);
+        return;
+    }
 
+    const uint32_t bytes_per_pixel = bits_per_pixel / 8;
     for (uint16_t y = 0; y < height; y++) {
         for (uint16_t x = 0; x < width; x++) {
-            // Calculate texel address in tile
             const uint32_t texel_offset_in_tile = (x & 0b11111) | ((y & 0b11111) << 5);
             const uint32_t tile_address = (x >> 5) + width_in_tiles * (y >> 5);
-
-            const uint32_t offset = ((tile_address << 10) | (texel_offset_in_tile)) * bpp;
-
-            // Make scanline
-            memcpy(dest + ((y * width) + x) * bpp, src + offset, bpp);
+            const uint32_t offset = ((tile_address << 10) | texel_offset_in_tile) * bytes_per_pixel;
+            memcpy(dest + (static_cast<uint32_t>(y) * width + x) * bytes_per_pixel, src + offset, bytes_per_pixel);
         }
     }
 }
